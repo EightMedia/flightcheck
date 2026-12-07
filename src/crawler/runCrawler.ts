@@ -1,4 +1,12 @@
-import { CheerioCrawler, Configuration, MemoryStorage, RequestQueue, log, LogLevel } from "crawlee";
+import {
+  CheerioCrawler,
+  Configuration,
+  FileSystemStorageBackend,
+  RequestQueue,
+  log,
+  LogLevel,
+  serviceLocator,
+} from "crawlee";
 import pino from "pino";
 import {
   DEFAULT_BURST_DELAY_MS,
@@ -109,15 +117,24 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
 
   // Per-run Crawlee storage so concurrent crawls do not share/purge each other,
   // then remove this run's subdirectory when finished.
+  // Crawlee 4 split MemoryStorage into FileSystemStorageBackend (disk) and
+  // MemoryStorageBackend (memory-only). This queue is persisted under runDir
+  // and deleted in the finally block.
   const { runDir, runId } = createRunStoragePath({ seed: startUrl });
+  const storageBackend = new FileSystemStorageBackend({ localDataDirectory: runDir });
   const configuration = new Configuration({
-    storageClient: new MemoryStorage({ localDataDirectory: runDir }),
-    defaultRequestQueueId: runId,
     purgeOnStart: true,
   });
+  // RequestQueue reads the process-wide event manager. Register a configuration
+  // first so Crawlee does not invent one as a side effect (and warn about it).
+  // Later runs keep the first configuration; each crawl still passes its own
+  // storage backend and configuration into the queue and the crawler.
+  if (!serviceLocator.getServicesIfSet().configuration) {
+    serviceLocator.setConfiguration(configuration);
+  }
 
   try {
-    const requestQueue = await RequestQueue.open(runId, { config: configuration });
+    const requestQueue = await RequestQueue.open(runId, { configuration, storageBackend });
     const records: VerificationRecord[] = [];
     const seen = new Set<string>();
     const discovery = createDiscoveryGate(seedUrls, maxPages);
@@ -151,7 +168,9 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
 
     const crawler = new CheerioCrawler(
       {
-        requestQueue,
+        requestManager: requestQueue,
+        storageBackend,
+        configuration,
         maxRequestsPerCrawl: maxPages,
         maxConcurrency: concurrency,
         // +60 s headroom when security scanning is active: the handler does sequential JS fetches
@@ -176,7 +195,7 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
             return;
           }
           const html = typeof body === "string" ? body : "";
-          const status = response?.statusCode ?? null;
+          const status = response?.status ?? null;
           const effectiveContentType = contentType?.type ?? "";
 
           const record = extractVerificationRecord(html, currentUrl, status, effectiveContentType, activeGroups);
@@ -214,8 +233,7 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
           const currentRecords = persist();
           logger.info(`[crawl] processed=${currentRecords.length} url=${currentUrl} status=error`);
         },
-      },
-      configuration
+      }
     );
 
     await crawler.run();
