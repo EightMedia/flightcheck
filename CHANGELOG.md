@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0] — 2026-12-07
+
+### Changed
+
+- `crawlee` 3 → 4, with per-run `FileSystemStorageBackend` and Node engines `>=22.15.0`
+- `robots-parser` 3.1.2, `vitest` 5.1.2, `@types/node` 26, pnpm 12.26.0
+- Transitive `minimatch` advisory cleared (Crawlee 4 depends on `minimatch` 11)
+
 ## [1.3.0] — 2026-11-23
 
 ### Changed
