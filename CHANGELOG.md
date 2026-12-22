@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1] — 2026-12-22
+
+### Security
+
+- `css-what` 8.1.0 and `parse5` 8.1.1 through pnpm overrides, clearing all open audit findings
+
 ## [1.4.0] — 2026-12-07
 
 ### Changed
