@@ -4,6 +4,7 @@
 
 - Security: `css-what` 6.2.2 → 8.1.0 through a pnpm override. Clears the three open Dependabot alerts (medium).
 - Security: `parse5` 7.3.0 → 8.1.1 through a pnpm override. Clears a new high advisory ([GHSA-wp8c-jm64-5g84](https://github.com/advisories/GHSA-wp8c-jm64-5g84)) that made the audit check fail.
+- CI: pull requests are now also scanned for secrets (Betterleaks) and insecure code (Semgrep).
 - Lockfile: pruned the unused `jsdom` tree.
 
 ## Why
