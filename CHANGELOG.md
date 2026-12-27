@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.5.1] — 2026-12-27
+
+### Fixed
+
+- `public-files` reports that files could not be checked when the site blocks the scanner, instead of passing
+- `vulnerable-versions` recognizes Next.js on sites that use the Pages Router
+- A failed vulnerability lookup is now visible in the report
+- A site that blocks the scanner or does not answer gives one `site-not-checked` finding instead of dozens of false alarms
+- Redirect targets that deny the scanner are no longer reported as unreachable
+- Sitemap URLs beyond the page limit are no longer reported as not crawled, and dead links are no longer reported as missing from the sitemap
+- `public-files` runs after all other site checks, sends fewer requests and stops when the site starts blocking
+- Every request identifies itself as `flightcheck/<version>`; page requests no longer imitate a browser
+
+### Added
+
+- `--check-sensitive-files`: request `.env`, `.git` and backup files on Vercel and Netlify too. By default they are skipped there, because these hosts only serve build output and Vercel blocks the scanner for it
+- `sitemap-broken-url`: sitemap URLs that answer 404 or 410
+- `multiple-dmarc` and `multiple-spf`: more than one record, which makes receivers ignore them
+- The finding for a blocked site explains how to let the scanner through on Vercel
+- The sitemap finding names the missing pages, and the run summary shows why a check did not succeed
+
 ## [1.5.0] — 2026-12-27
 
 ### Added

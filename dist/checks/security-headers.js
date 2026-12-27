@@ -1,3 +1,4 @@
+import { DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { issue } from "./issues.js";
 /** 180 days: the shortest max-age commonly accepted as effective HSTS. */
 const MIN_HSTS_MAX_AGE = 180 * 24 * 60 * 60;
@@ -180,7 +181,7 @@ async function probeCors(url) {
         const response = await fetch(url, {
             redirect: "follow",
             signal: AbortSignal.timeout(CORS_PROBE_TIMEOUT_MS),
-            headers: { origin: CORS_PROBE_ORIGIN },
+            headers: { origin: CORS_PROBE_ORIGIN, "user-agent": DEFAULT_USER_AGENT },
         });
         await response.body?.cancel();
         return { origin: CORS_PROBE_ORIGIN, headers: response.headers };
@@ -191,7 +192,10 @@ async function probeCors(url) {
 }
 export async function runSecurityHeadersCheck(startUrl) {
     const url = new URL(startUrl);
-    const response = await fetch(url.origin, { redirect: "follow" });
+    const response = await fetch(url.origin, {
+        redirect: "follow",
+        headers: { "user-agent": DEFAULT_USER_AGENT },
+    });
     const headers = {};
     response.headers.forEach((value, key) => {
         // Cookie values can be session tokens, so they stay out of the result.

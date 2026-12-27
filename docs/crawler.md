@@ -46,6 +46,7 @@ Key flags:
 - `--quiet` (suppress Crawlee info/statistics logs; warnings and errors only)
 - `--only <groups>` run only these check groups (comma-separated)
 - `--skip <groups>` skip these check groups (comma-separated)
+- `--check-sensitive-files` also request `.env`, `.git` and backup files on Vercel and Netlify, where they are skipped by default
 - `--reveal-secrets` show full secret values instead of masked
 
 Examples:

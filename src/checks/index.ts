@@ -80,6 +80,7 @@ export type { DnsCheckResult } from "./dns.js";
 export type { PublicFilesCheckResult } from "./public-files.js";
 export type { RobotsTxtCheckResult } from "./robots-txt.js";
 export type { SecurityHeadersCheckResult } from "./security-headers.js";
+export type { SiteAccessResult } from "./siteAccess.js";
 export type { SitemapCheckResult, SitemapCheckOptions } from "./sitemap.js";
 export type { RedirectCheckResult, WwwAliasRedirectProbe } from "./redirect.js";
 export type { VulnerableVersionsCheckResult } from "./vulnerable-versions.js";

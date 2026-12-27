@@ -18,6 +18,7 @@ import {
 } from "./defaults.js";
 import { CHECK_GROUPS, type CheckGroup } from "./checkGroups.js";
 import { cleanupRunStorageDir, createRunStoragePath } from "./crawleeStorage.js";
+import { IdentifiedHttpClient } from "./httpClient.js";
 import { extractInternalLinks, extractVerificationRecord } from "./extractors.js";
 import { detectStackFromHtml } from "./stack.js";
 import { extractSameOriginScripts } from "./jsAssets.js";
@@ -180,6 +181,7 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
         requestManager: requestQueue,
         storageBackend,
         configuration,
+        httpClient: new IdentifiedHttpClient(),
         maxRequestsPerCrawl: maxPages,
         maxConcurrency: concurrency,
         // +60 s headroom when security scanning is active: the handler does sequential JS fetches

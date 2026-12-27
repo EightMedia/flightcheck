@@ -82,11 +82,21 @@ assignments. Values are masked in reports and are never sent to the provider to 
 
 - Environment files (`.env`, `.env.local`, `.env.production`)
 - Git metadata (`.git/HEAD`)
-- Common backup files (SQL dumps, `backup.zip`, `backup.tar.gz`, `wp-config.php.bak`)
-- Source maps of the scripts on the homepage (at most 20)
+- Common backup files (SQL dumps, `backup.zip`, `backup.tar.gz`, and `wp-config.php.bak` on WordPress sites)
+- Source maps of the first 5 scripts on the homepage
 
 A file is only reported when its content matches, so a site that answers every URL with a normal
-page is not flagged. File contents never end up in the report.
+page is not flagged. File contents never end up in the report. When a site blocks
+the scanner, the report says that the files could not be checked.
+
+On Vercel and Netlify, recognized by their response headers, only source maps are checked. These hosts
+serve the build output and not the project folder, so the other files are very unlikely to be online.
+The report says so. Use `--check-sensitive-files` to check them anyway.
+
+Some firewalls block a visitor that requests these paths, so this check runs last. The scanner
+identifies itself on every request as `flightcheck/<version> (+https://github.com/EightMedia/flightcheck)`.
+To let it through on Vercel (Pro or Enterprise), run
+[`vercel firewall system-bypass add <your IP> --domain <domain>`](https://vercel.com/docs/cli/firewall).
 
 ## Security (known vulnerable versions)
 
@@ -116,6 +126,7 @@ that does not show its version is not checked.
 - www and non-www both point to the same preferred host
 - SPF (email authentication)
 - DMARC (email authentication)
+- No more than one SPF or DMARC record
 
 SPF, DMARC and www / non-www problems are never more than a warning: they are DNS or hosting
 settings that are often managed outside the site, and the site itself works without them.
@@ -130,6 +141,7 @@ settings that are often managed outside the site, and the site itself works with
 - Sitemap is not empty
 - Sitemap URLs match the pages found on the site
 - Pages found on the site are listed in the sitemap
+- Pages in the sitemap still exist
 
 ## Agent readiness
 

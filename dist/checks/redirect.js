@@ -1,6 +1,7 @@
 import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { isPlatformPreviewHostname, normalizeUrl } from "../crawler/urlUtils.js";
 import { issue } from "./issues.js";
+import { isAccessDenied } from "./siteAccess.js";
 import { DEFAULT_CHECK_IDS } from "./types.js";
 export const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308]);
 export const PERMANENT_REDIRECT_STATUS_CODES = new Set([301, 308]);
@@ -73,7 +74,10 @@ export function analyzeRedirect(input) {
     if (isHttps && !input.headers["strict-transport-security"]) {
         issues.push(issue("redirect-missing-hsts", "warning", "Strict-Transport-Security header is missing on the redirect response.", "Send Strict-Transport-Security on the HTTPS redirect response as well as on final pages."));
     }
-    if (input.resolvedTarget && input.targetStatus !== null && input.targetStatus >= 400) {
+    if (input.resolvedTarget && isAccessDenied(input.targetStatus)) {
+        issues.push(issue("redirect-target-not-checked", "review", `Redirect target denied access to the scanner with status ${input.targetStatus}: ${input.resolvedTarget}`, "Open the redirect target in a browser, or allow the scanner in the firewall and run the check again."));
+    }
+    else if (input.resolvedTarget && input.targetStatus !== null && input.targetStatus >= 400) {
         issues.push(issue("redirect-target-unreachable", "error", `Redirect target returned status ${input.targetStatus}: ${input.resolvedTarget}`, "Fix the redirect target so it returns a successful response, or point Location at a working URL."));
     }
     return {
@@ -89,6 +93,10 @@ export function analyzeWwwAliasRedirect(canonicalUrl, probe) {
     const canonicalHost = hostnameFromUrl(canonicalUrl);
     if (probe.status === null) {
         issues.push(issue("redirect-www-alias-unreachable", "warning", `Alternate host is unreachable and should redirect to ${canonicalHost}: ${probe.url}`, `Configure DNS and hosting so the alternate host responds and permanently redirects to ${canonicalHost}.`));
+        return issues;
+    }
+    if (isAccessDenied(probe.status)) {
+        issues.push(issue("redirect-www-alias-not-checked", "review", `Alternate host denied access to the scanner with status ${probe.status}, so its redirect could not be checked: ${probe.url}`, `Open the alternate host in a browser and check that it redirects to ${canonicalHost}.`));
         return issues;
     }
     if (!REDIRECT_STATUS_CODES.has(probe.status)) {
@@ -107,7 +115,10 @@ export function analyzeWwwAliasRedirect(canonicalUrl, probe) {
     if (probe.status !== null && !PERMANENT_REDIRECT_STATUS_CODES.has(probe.status)) {
         issues.push(issue("redirect-www-alias-temporary-status", "warning", `Alternate host redirect uses status ${probe.status}; use 301 or 308 for permanent domain redirects: ${probe.url}`, "Change the alternate-host redirect status to 301 or 308."));
     }
-    if (probe.resolvedTarget && probe.targetStatus !== null && probe.targetStatus >= 400) {
+    if (probe.resolvedTarget &&
+        probe.targetStatus !== null &&
+        probe.targetStatus >= 400 &&
+        !isAccessDenied(probe.targetStatus)) {
         issues.push(issue("redirect-www-alias-target-unreachable", "warning", `Alternate host redirect target returned status ${probe.targetStatus}: ${probe.resolvedTarget}`, "Fix the canonical target URL so the alternate-host redirect lands on a successful page."));
     }
     return issues;

@@ -95,6 +95,31 @@ export async function analyzeDnsRecords(input: string): Promise<DnsCheckResult> 
     );
   }
 
+  // Receivers must ignore SPF and DMARC when there is more than one record (RFC 7208, RFC 7489).
+  const spfCount = (mailTxt ?? []).filter((record) => /^v=spf1(?:\s|$)/i.test(record)).length;
+  if (!skipMailAuthIssues && spfCount > 1) {
+    issues.push(
+      issue(
+        "multiple-spf",
+        "warning",
+        `${mailDomain} has ${spfCount} SPF records, which makes SPF invalid.`,
+        "Merge the senders into one `v=spf1` TXT record and remove the others."
+      )
+    );
+  }
+
+  const dmarcCount = (dmarcTxt ?? []).filter((record) => /^v=DMARC1\s*(?:;|$)/i.test(record)).length;
+  if (!skipMailAuthIssues && dmarcCount > 1) {
+    issues.push(
+      issue(
+        "multiple-dmarc",
+        "warning",
+        `_dmarc.${mailDomain} has ${dmarcCount} DMARC records, so receivers ignore the DMARC policy.`,
+        "Keep one `v=DMARC1` TXT record and remove the others."
+      )
+    );
+  }
+
   if (!skipMailAuthIssues && dmarcTxt && !dmarc) {
     issues.push(
       issue(

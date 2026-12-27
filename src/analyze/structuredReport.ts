@@ -1,4 +1,6 @@
+import { siteAccessIssue, type SiteAccessResult } from "../checks/siteAccess.js";
 import type { CheckIssue, CheckIssueSeverity } from "../checks/issues.js";
+import type { SkippedFiles } from "../checks/public-files.js";
 import { formatCliFlags, getPackageVersion } from "../version.js";
 import type { StackProfile } from "./stack.js";
 import {
@@ -63,6 +65,10 @@ export type FlightcheckReportAnalysis = {
     issueCount: number;
   };
   reviewPages: ReportReviewPage[];
+  /** Set when the site blocked the scanner or did not answer, so this report is incomplete. */
+  notChecked?: SiteAccessResult;
+  /** Set when sensitive files were not requested, because the host only serves build output. */
+  skippedFiles?: SkippedFiles;
 };
 
 export type FlightcheckReport = {
@@ -415,6 +421,9 @@ function buildFindings(analysis: ReportAnalysis, tier1: Tier1ReportData, records
   const findings: ReportFinding[] = [];
   const { totalPages } = analysis;
 
+  if (tier1.siteAccess) {
+    findings.push(findingFromCheck(siteAccessIssue(tier1.siteAccess), "infra", "origin"));
+  }
   if (tier1.redirect) {
     for (const issue of tier1.redirect.issues) {
       pushUnique(findings, findingFromCheck(issue, "infra", "origin"));
@@ -613,6 +622,8 @@ function buildAnalysisBlock(
         }
       : undefined,
     reviewPages,
+    ...(tier1.siteAccess ? { notChecked: tier1.siteAccess } : {}),
+    ...(tier1.publicFiles?.skipped ? { skippedFiles: tier1.publicFiles.skipped } : {}),
   };
 }
 
@@ -696,6 +707,11 @@ export function renderReportMarkdown(report: FlightcheckReport): string {
       "This site redirects at the start URL. Flightcheck checked the redirect setup and skipped a full page crawl.",
       ""
     );
+  } else if (analysis.notChecked) {
+    lines.push(
+      "This report is incomplete: part of the site could not be checked, because it blocked the scanner or did not answer.",
+      ""
+    );
   } else {
     lines.push(
       "A plain-language summary of what the scan found. Work from Critical downward.",
@@ -734,6 +750,15 @@ export function renderReportMarkdown(report: FlightcheckReport): string {
     lines.push(`- Status: \`${analysis.redirect.status ?? "unreachable"}\``);
     if (analysis.redirect.location) lines.push(`- Location: \`${analysis.redirect.location}\``);
     lines.push("");
+  }
+
+  if (analysis.skippedFiles) {
+    const { host, paths } = analysis.skippedFiles;
+    lines.push(`### Not checked on ${host}`, "");
+    lines.push(
+      `Flightcheck did not look for ${paths.map((path) => `\`${path}\``).join(", ")}. ${host} serves only the build output, so these files are very unlikely to be online. Use \`--check-sensitive-files\` to check them anyway.`,
+      ""
+    );
   }
 
   if (analysis.reviewPages.length > 0) {

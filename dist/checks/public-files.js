@@ -1,11 +1,22 @@
 import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { extractSameOriginScripts } from "../crawler/jsAssets.js";
+import { detectStackFromHeaders } from "../crawler/stackDetect.js";
 import { issue } from "./issues.js";
 import { toggleWwwHostname } from "./redirect.js";
+import { allowScannerHint } from "./siteAccess.js";
+/**
+ * These hosts serve the build output and not the project folder, so sensitive files are very unlikely there.
+ * Vercel also blocks visitors that request them.
+ */
+const BUILD_OUTPUT_HOSTS = new Set(["Vercel", "Netlify"]);
 const MAX_HOMEPAGE_BYTES = 1024 * 1024;
 const MAX_PROBE_BYTES = 64 * 1024;
-const MAX_SOURCE_MAP_PROBES = 20;
+/** A sample is enough: a build usually publishes source maps for all scripts or for none. */
+const MAX_SOURCE_MAP_PROBES = 5;
+/** Does not exist on any site; shows whether a denial is about the file or about every request. */
+const CONTROL_PATH = "/flightcheck-control-request.txt";
 const PROBE_CONCURRENCY = 5;
+const isRefused = (outcome) => outcome === "denied" || outcome === "unanswered";
 const isHtml = (text) => /^\s*</.test(text) && !/^\s*<\?php/i.test(text);
 const textMatch = (pattern) => (body) => {
     const text = body.toString("utf8");
@@ -27,8 +38,12 @@ const FILE_PROBES = [
     { path: "/database.sql", kind: "backup", matches: isSqlDump },
     { path: "/backup.zip", kind: "backup", matches: isZip },
     { path: "/backup.tar.gz", kind: "backup", matches: isGzip },
-    { path: "/wp-config.php.bak", kind: "backup", matches: textMatch(/\bDB_(?:NAME|USER|PASSWORD)\b/) },
 ];
+const WORDPRESS_PROBE = {
+    path: "/wp-config.php.bak",
+    kind: "backup",
+    matches: textMatch(/\bDB_(?:NAME|USER|PASSWORD)\b/),
+};
 function exposedFileIssue(path, kind) {
     switch (kind) {
         case "env":
@@ -42,6 +57,11 @@ function exposedFileIssue(path, kind) {
 function sourceMapsIssue(paths) {
     const examples = paths.slice(0, 3).map((path) => `\`${path}\``).join(", ");
     return issue("exposed-source-maps", "warning", `${paths.length} source map(s) are publicly readable and can reveal the original source code, e.g. ${examples}.`, "Turn off production source maps, or upload them to your error tracker and delete them before deploying. Ignore this if the source code is public.");
+}
+function notCheckedIssue(origin, unchecked) {
+    const examples = unchecked.slice(0, 3).map((path) => `\`${path}\``).join(", ");
+    const more = unchecked.length > 3 ? `, and ${unchecked.length - 3} more` : "";
+    return issue("public-files-not-checked", "review", `The site blocked the check for public files or did not answer: ${examples}${more}.`, `Allow the scanner in the firewall and run the check again, or open these paths in a browser. ${allowScannerHint(origin)}`);
 }
 async function readBody(response, maxBytes) {
     const chunks = [];
@@ -57,7 +77,7 @@ async function readBody(response, maxBytes) {
     }
     return Buffer.concat(chunks).subarray(0, maxBytes);
 }
-async function isExposed(url, matches, timeoutMs) {
+async function probeFile(url, matches, timeoutMs) {
     try {
         const response = await fetch(url, {
             redirect: "manual",
@@ -66,12 +86,14 @@ async function isExposed(url, matches, timeoutMs) {
         });
         if (response.status !== 200) {
             await response.body?.cancel();
-            return false;
+            if (response.status === 401 || response.status === 403)
+                return "denied";
+            return response.status === 429 || response.status >= 500 ? "unanswered" : "absent";
         }
-        return matches(await readBody(response, MAX_PROBE_BYTES));
+        return matches(await readBody(response, MAX_PROBE_BYTES)) ? "exposed" : "absent";
     }
     catch {
-        return false;
+        return "unanswered";
     }
 }
 /** Follow http→https and apex↔www redirects, but never probe a different site. */
@@ -79,7 +101,7 @@ function originToProbe(startUrl, finalUrl) {
     const sameSite = finalUrl.hostname === startUrl.hostname || finalUrl.hostname === toggleWwwHostname(startUrl.hostname);
     return sameSite ? finalUrl.origin : startUrl.origin;
 }
-export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export async function runPublicFilesCheck(startUrl, { checkSensitiveFiles = false } = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const start = new URL(startUrl);
     const homepage = await fetch(start.origin, {
         redirect: "follow",
@@ -91,16 +113,34 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
     const sourceMapPaths = [
         ...new Set(extractSameOriginScripts(html, homepage.url, origin).map((url) => `${new URL(url).pathname}.map`)),
     ].slice(0, MAX_SOURCE_MAP_PROBES);
-    const probes = [
+    const sensitiveProbes = [
         ...FILE_PROBES,
-        ...sourceMapPaths.map((path) => ({ path, kind: "source-map", matches: isSourceMap })),
+        ...(/\/wp-(?:content|includes)\//.test(html) ? [WORDPRESS_PROBE] : []),
     ];
-    const found = [];
-    for (let index = 0; index < probes.length; index += PROBE_CONCURRENCY) {
+    const host = detectStackFromHeaders(Object.fromEntries(homepage.headers)).find(({ name }) => BUILD_OUTPUT_HOSTS.has(name))?.name;
+    const skipped = host && !checkSensitiveFiles ? { host, paths: sensitiveProbes.map((probe) => probe.path) } : undefined;
+    const probes = [
+        ...sourceMapPaths.map((path) => ({ path, kind: "source-map", matches: isSourceMap })),
+        // Last, because firewalls start blocking after requests for sensitive paths.
+        ...(skipped ? [] : sensitiveProbes),
+    ];
+    const outcomes = [];
+    let blocked = false;
+    for (let index = 0; index < probes.length && !blocked; index += PROBE_CONCURRENCY) {
         const batch = probes.slice(index, index + PROBE_CONCURRENCY);
-        const results = await Promise.all(batch.map((probe) => isExposed(origin + probe.path, probe.matches, timeoutMs)));
-        found.push(...batch.filter((_, position) => results[position]));
+        const answers = await Promise.all(batch.map((probe) => probeFile(origin + probe.path, probe.matches, timeoutMs)));
+        // More requests can only prolong a block, so stop as soon as the site refuses an innocent path too.
+        blocked = answers.some(isRefused) && isRefused(await probeFile(origin + CONTROL_PATH, () => false, timeoutMs));
+        outcomes.push(...answers.map((answer) => (blocked && answer === "denied" ? "unanswered" : answer)));
     }
+    const found = probes.filter((_, index) => outcomes[index] === "exposed");
+    // Probes after a block have no outcome at all.
+    const unchecked = probes
+        .filter((_, index) => (outcomes[index] ?? "unanswered") === "unanswered")
+        .map((probe) => probe.path);
+    // Without the real homepage it is unknown which scripts, and so which source maps, there are.
+    if (!homepage.ok)
+        unchecked.push("source maps");
     const issues = [];
     const exposedMaps = [];
     for (const { path, kind } of found) {
@@ -111,5 +151,7 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
     }
     if (exposedMaps.length > 0)
         issues.push(sourceMapsIssue(exposedMaps));
-    return { url: origin, exposed: found.map((probe) => probe.path), issues };
+    if (unchecked.length > 0)
+        issues.push(notCheckedIssue(origin, unchecked));
+    return { url: origin, exposed: found.map((probe) => probe.path), unchecked, ...(skipped ? { skipped } : {}), issues };
 }

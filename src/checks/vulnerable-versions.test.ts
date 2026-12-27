@@ -93,6 +93,9 @@ describe("runVulnerableVersionsCheck", () => {
       { endpoints }
     );
     expect(result.unchecked).toEqual(["wordpress 6.4.1"]);
-    expect(result.issues).toHaveLength(1);
+    expect(result.issues).toEqual([
+      expect.objectContaining({ id: "vulnerable-jquery" }),
+      expect.objectContaining({ id: "vulnerable-versions-not-checked", severity: "review" }),
+    ]);
   });
 });

@@ -103,5 +103,15 @@ export async function runVulnerableVersionsCheck(
   };
   await lookup(libraries.filter((library) => !isWordPress(library)), checkNpm, endpoints.npm);
   await lookup(libraries.filter(isWordPress), checkWordPress, endpoints.wordpress);
+  if (result.unchecked.length > 0) {
+    result.issues.push(
+      issue(
+        "vulnerable-versions-not-checked",
+        "review",
+        `The vulnerability lookup failed for ${result.unchecked.join(", ")}.`,
+        "Run the check again when registry.npmjs.org and api.wordpress.org are reachable."
+      )
+    );
+  }
   return result;
 }

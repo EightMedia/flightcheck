@@ -86,6 +86,7 @@ describe("buildStructuredReport", () => {
       publicFiles: {
         url: "https://example.com",
         exposed: ["/.env"],
+        unchecked: [],
         issues: [{ id: "exposed-env-file", severity: "critical", message: "/.env is publicly readable." }],
       },
     });
