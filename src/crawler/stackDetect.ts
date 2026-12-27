@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml } from "./loadHtml.js";
 
 export type StackCategory = "Platform" | "Framework" | "CMS" | "Search" | "Hosting" | "CDN";
 
@@ -32,7 +32,7 @@ type HtmlRule = {
 };
 
 function collectHtmlSignals(html: string, pageUrl: string): HtmlSignals {
-  const $ = cheerio.load(html);
+  const { $ } = loadHtml(html);
   const scriptSrc: string[] = [];
   const inlineScripts: string[] = [];
   const linkHrefs: string[] = [];

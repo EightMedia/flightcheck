@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2] — 2026-12-27
+
+### Security
+
+- Pages nested deeper than 512 levels are analyzed up to that depth, so an extremely nested page can no longer block a crawl
+- `source` elements are read once per `picture`, so a `picture` with very many children can no longer block a crawl
+
 ## [1.4.1] — 2026-12-22
 
 ### Security

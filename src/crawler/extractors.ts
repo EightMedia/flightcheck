@@ -1,4 +1,5 @@
-import * as cheerio from "cheerio";
+import type { CheerioAPI } from "cheerio";
+import { loadHtml, MAX_HTML_DEPTH } from "./loadHtml.js";
 import { createEmptyVerificationRecord, type VerificationRecord } from "./schema.js";
 import { extractTracking } from "./tracking.js";
 import { resolveUrlMaybe } from "./urlUtils.js";
@@ -10,7 +11,7 @@ function textOrEmpty(value: string | undefined | null): string {
 }
 
 function attrOrEmpty(
-  $: cheerio.CheerioAPI,
+  $: CheerioAPI,
   selector: string,
   attrName: string,
   options?: { containsRel?: string }
@@ -42,8 +43,11 @@ export function extractVerificationRecord(
     };
   }
 
-  const $ = cheerio.load(html);
+  const { $, truncated } = loadHtml(html);
   const result: VerificationRecord = { ...empty };
+  if (truncated) {
+    result.note = `Content nested deeper than ${MAX_HTML_DEPTH} levels was not analyzed`;
+  }
 
   if (activeGroups.has("meta")) {
     const title = textOrEmpty($("title").first().text());
@@ -164,7 +168,7 @@ function hasNonHtmlExtension(pathname: string): boolean {
 }
 
 export function extractInternalLinks(html: string, currentUrl: string, origin: string): Set<string> {
-  const $ = cheerio.load(html);
+  const { $ } = loadHtml(html);
   const links = new Set<string>();
 
   $("a[href]").each((_, element) => {

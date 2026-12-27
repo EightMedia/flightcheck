@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { loadHtml, MAX_HTML_DEPTH } from "./loadHtml.js";
 import { createEmptyVerificationRecord } from "./schema.js";
 import { extractTracking } from "./tracking.js";
 import { resolveUrlMaybe } from "./urlUtils.js";
@@ -26,8 +26,11 @@ export function extractVerificationRecord(html, url, status, contentType, active
             note: `Skipped non-HTML content-type: ${contentType || "unknown"}`,
         };
     }
-    const $ = cheerio.load(html);
+    const { $, truncated } = loadHtml(html);
     const result = { ...empty };
+    if (truncated) {
+        result.note = `Content nested deeper than ${MAX_HTML_DEPTH} levels was not analyzed`;
+    }
     if (activeGroups.has("meta")) {
         const title = textOrEmpty($("title").first().text());
         result.title = title;
@@ -138,7 +141,7 @@ function hasNonHtmlExtension(pathname) {
     return NON_HTML_EXTENSIONS.has(extension);
 }
 export function extractInternalLinks(html, currentUrl, origin) {
-    const $ = cheerio.load(html);
+    const { $ } = loadHtml(html);
     const links = new Set();
     $("a[href]").each((_, element) => {
         const rawHref = textOrEmpty($(element).attr("href"));
