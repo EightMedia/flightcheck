@@ -18,7 +18,7 @@ functions become very slow on extremely nested or wide documents, so a single cr
 Both limits are in the package itself, so they also protect projects that install it from npm.
 
 [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr) (`getFeed()`) does not affect
-flightcheck: neither flightcheck nor its dependencies call that function.
+flightcheck: feed parsing is not used by flightcheck or by the code it runs in its dependencies.
 
 ## Remaining
 
