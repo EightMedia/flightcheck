@@ -126,6 +126,11 @@ describe("runPublicFilesCheck", () => {
     expect(result.issues[0].message).toContain("/app.js.map");
   });
 
+  it("requests sensitive paths last, because firewalls start blocking after them", async () => {
+    const { requests } = await check({});
+    expect(requests.indexOf("/app.js.map")).toBeLessThan(requests.indexOf("/.env"));
+  });
+
   it("caps the number of requests on a page with many scripts", async () => {
     const body = Array.from({ length: 200 }, (_, index) => `<script src="/chunk-${index}.js"></script>`).join("");
     const { requests } = await check({ "/": { body, type: "text/html" } });

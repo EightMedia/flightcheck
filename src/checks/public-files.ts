@@ -169,8 +169,9 @@ export async function runPublicFilesCheck(
   ].slice(0, MAX_SOURCE_MAP_PROBES);
 
   const probes = [
-    ...FILE_PROBES,
     ...sourceMapPaths.map((path) => ({ path, kind: "source-map" as const, matches: isSourceMap })),
+    // Last, because firewalls start blocking after requests for sensitive paths.
+    ...FILE_PROBES,
   ];
 
   const outcomes: ProbeOutcome[] = [];

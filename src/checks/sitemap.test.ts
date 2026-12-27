@@ -188,4 +188,69 @@ describe("analyzeSitemapCompare", () => {
     expect(result.inSitemapNotCrawled).toEqual([]);
     expect(result.issues.find((issue) => issue.id === "sitemap-url-not-crawled")).toBeUndefined();
   });
+
+  it("names sitemap URLs that no longer exist", () => {
+    const result = analyzeSitemapCompare({
+      sources: [
+        {
+          url: "https://example.com/sitemap.xml",
+          status: 200,
+          pageUrls: ["https://example.com/", "https://example.com/old", "https://example.com/gone"],
+        },
+      ],
+      crawledUrls: ["https://example.com/", "https://example.com/old", "https://example.com/gone"],
+      crawledStatuses: {
+        "https://example.com/": 200,
+        "https://example.com/old": 404,
+        "https://example.com/gone": 410,
+      },
+    });
+
+    expect(result.brokenInSitemap).toEqual(["https://example.com/old", "https://example.com/gone"]);
+    expect(result.issues).toEqual([expect.objectContaining({ id: "sitemap-broken-url", severity: "error" })]);
+    expect(result.issues[0].message).toContain("https://example.com/old");
+  });
+
+  it("does not ask to add pages without a normal response to the sitemap", () => {
+    const result = analyzeSitemapCompare({
+      sources: [{ url: "https://example.com/sitemap.xml", status: 200, pageUrls: ["https://example.com/"] }],
+      crawledUrls: ["https://example.com/", "https://example.com/dead-link", "https://example.com/blocked"],
+      crawledStatuses: {
+        "https://example.com/": 200,
+        "https://example.com/dead-link": 404,
+        "https://example.com/blocked": 403,
+      },
+    });
+
+    expect(result.crawledNotInSitemap).toEqual([]);
+    expect(result.brokenInSitemap).toEqual([]);
+    expect(result.issues).toEqual([]);
+  });
+
+  it("names the pages that are missing from the sitemap", () => {
+    const result = analyzeSitemapCompare({
+      sources: [{ url: "https://example.com/sitemap.xml", status: 200, pageUrls: ["https://example.com/"] }],
+      crawledUrls: ["https://example.com/", "https://example.com/contact"],
+    });
+
+    const missing = result.issues.find((entry) => entry.id === "sitemap-missing-crawled-url");
+    expect(missing?.message).toContain("https://example.com/contact");
+  });
+
+  it("does not blame the sitemap for pages beyond the page limit", () => {
+    const pageUrls = Array.from({ length: 50 }, (_, index) => `https://example.com/${index}`);
+    const sources = [{ url: "https://example.com/sitemap.xml", status: 200, pageUrls }];
+
+    const aligned = analyzeSitemapCompare({ sources, crawledUrls: pageUrls.slice(0, 10), crawlLimitReached: true });
+    expect(aligned.issues).toEqual([]);
+    expect(aligned.mismatchPercent).toBe(0);
+
+    const missing = analyzeSitemapCompare({
+      sources,
+      crawledUrls: [...pageUrls.slice(0, 8), "https://example.com/a", "https://example.com/b"],
+      crawlLimitReached: true,
+    });
+    expect(missing.mismatchPercent).toBe(20);
+    expect(missing.issues.map((entry) => entry.id)).toEqual(["sitemap-missing-crawled-url", "sitemap-mismatch-threshold"]);
+  });
 });

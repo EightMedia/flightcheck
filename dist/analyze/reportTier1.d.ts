@@ -4,10 +4,12 @@ import type { PublicFilesCheckResult } from "../checks/public-files.js";
 import type { RedirectCheckResult } from "../checks/redirect.js";
 import type { RobotsTxtCheckResult } from "../checks/robots-txt.js";
 import type { SecurityHeadersCheckResult } from "../checks/security-headers.js";
+import type { SiteAccessResult } from "../checks/siteAccess.js";
 import type { SitemapCheckResult } from "../checks/sitemap.js";
 import type { VulnerableVersionsCheckResult } from "../checks/vulnerable-versions.js";
 export type Tier1ReportData = {
     redirect?: RedirectCheckResult;
+    siteAccess?: SiteAccessResult;
     securityHeaders?: SecurityHeadersCheckResult;
     dns?: DnsCheckResult;
     robotsTxt?: RobotsTxtCheckResult;

@@ -81,10 +81,11 @@ const LIBS_CDN_PATTERN =
 
 /**
  * The Next.js Pages Router client keeps its version in a module constant, followed by the router
- * event emitter: `version = "15.1.2", …, emitter = mitt()`. Only valid in the chunk that reads
+ * event emitter: `version = "15.1.2", …, emitter = mitt()`, or by the router export in older builds. Only valid in the chunk that reads
  * `__NEXT_DATA__`, because the constant itself is too generic.
  */
-const NEXT_PAGES_ROUTER_PATTERN = /[\w$]="(\d+\.\d+\.\d+(?:-[\w.]+)?)",[\w$]+=\(0,[\w$]+\.default\)\(\)/g;
+const NEXT_PAGES_ROUTER_PATTERN =
+  /[\w$]="(\d+\.\d+\.\d+(?:-[\w.]+)?)",(?:[\w$]+=\(0,[\w$]+\.default\)\(\)|[\w$]+\.router=)/g;
 
 /** cdnjs and Google Hosted Libraries use their own names; only names known to match npm are mapped. */
 const LIBS_CDN_TO_NPM: Record<string, string> = {

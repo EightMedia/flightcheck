@@ -101,8 +101,9 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
         ...new Set(extractSameOriginScripts(html, homepage.url, origin).map((url) => `${new URL(url).pathname}.map`)),
     ].slice(0, MAX_SOURCE_MAP_PROBES);
     const probes = [
-        ...FILE_PROBES,
         ...sourceMapPaths.map((path) => ({ path, kind: "source-map", matches: isSourceMap })),
+        // Last, because firewalls start blocking after requests for sensitive paths.
+        ...FILE_PROBES,
     ];
     const outcomes = [];
     for (let index = 0; index < probes.length; index += PROBE_CONCURRENCY) {

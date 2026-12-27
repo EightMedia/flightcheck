@@ -7,6 +7,7 @@ import { runRobotsTxtCheck } from "./robots-txt.js";
 import { runSecurityHeadersCheck } from "./security-headers.js";
 import { runSitemapCheck } from "./sitemap.js";
 import { runVulnerableVersionsCheck } from "./vulnerable-versions.js";
+import { DEFAULT_MAX_PAGES } from "../crawler/defaults.js";
 import { normalizeUrl } from "../crawler/urlUtils.js";
 import { CHECK_IDS, type CheckDefinition, type CheckExecutionResult, type CheckId, type CheckRunContext } from "./types.js";
 
@@ -54,20 +55,22 @@ export const CHECK_DEFINITIONS: Record<CheckId, CheckDefinition> = {
       try {
         const crawlOutput = context.outputs.crawl;
         const redirectOnly = context.outputs.redirect?.redirectOnly ?? false;
+        const withoutCrawl = redirectOnly || context.outputs.siteAccess !== undefined;
         const data = await runAnalyzeCheck({
           ...context.options.analyze,
           records:
             context.options.analyze?.records ??
             crawlOutput?.records ??
-            (redirectOnly ? [] : undefined),
+            (withoutCrawl ? [] : undefined),
           inputPath:
             context.options.analyze?.inputPath ??
             crawlOutput?.outputPath ??
-            (redirectOnly ? "redirect-only.json" : undefined),
+            (redirectOnly ? "redirect-only.json" : withoutCrawl ? "site-not-checked.json" : undefined),
           reportPath: context.options.analyze?.reportPath,
           reportJsonPath: context.options.analyze?.reportJsonPath,
           tier1: {
             redirect: context.outputs.redirect,
+            siteAccess: context.outputs.siteAccess,
             securityHeaders: context.outputs.securityHeaders,
             dns: context.outputs.dns,
             robotsTxt: context.outputs.robotsTxt,
@@ -213,6 +216,10 @@ export const CHECK_DEFINITIONS: Record<CheckId, CheckDefinition> = {
         const data = await runSitemapCheck({
           startUrl: context.startUrl,
           crawledUrls,
+          crawledStatuses: Object.fromEntries(
+            crawlOutput.records.map((record) => [normalizeUrl(record.url), record.status])
+          ),
+          crawlLimitReached: crawlOutput.records.length >= (context.options.crawl?.maxPages ?? DEFAULT_MAX_PAGES),
           robotsSitemapUrls: context.outputs.robotsTxt?.sitemapUrls,
           excludePatterns: context.options.sitemap?.excludePatterns ?? context.options.crawl?.excludePatterns,
           mismatchThresholdPercent: context.options.sitemap?.mismatchThresholdPercent,

@@ -112,4 +112,17 @@ describe("analyzeDnsRecords", () => {
     expect(result.issues).toEqual([]);
     expect(lookup).toHaveBeenCalledWith("_dmarc.example.com");
   });
+
+  it.each([
+    ["DMARC", "multiple-dmarc", { "example.com": ["v=spf1 -all"], "_dmarc.example.com": ["v=DMARC1; p=quarantine", "v=DMARC1;p=none;"] }],
+    ["SPF", "multiple-spf", { "example.com": ["v=spf1 -all", "v=spf1 ~all"], "_dmarc.example.com": ["v=DMARC1; p=none"] }],
+  ])("reports more than one %s record, because receivers then ignore all of them", async (_name, id, zone) => {
+    vi.spyOn(dns.promises, "resolveTxt").mockImplementation(async (name: string) =>
+      ((zone as Record<string, string[]>)[name] ?? []).map((record) => [record])
+    );
+
+    const result = await analyzeDnsRecords("https://www.example.com");
+
+    expect(result.issues).toEqual([expect.objectContaining({ id, severity: "warning" })]);
+  });
 });

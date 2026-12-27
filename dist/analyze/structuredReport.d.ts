@@ -1,3 +1,4 @@
+import { type SiteAccessResult } from "../checks/siteAccess.js";
 import type { CheckIssueSeverity } from "../checks/issues.js";
 import { type BuildMarkdownOptions, type ReportRecord, type Tier1ReportData } from "./report.js";
 export declare const FLIGHTCHECK_REPORT_VERSION: 1;
@@ -46,6 +47,8 @@ export type FlightcheckReportAnalysis = {
         issueCount: number;
     };
     reviewPages: ReportReviewPage[];
+    /** Set when the site blocked the scanner or did not answer, so this report is incomplete. */
+    notChecked?: SiteAccessResult;
 };
 export type FlightcheckReport = {
     /** Report JSON schema version (not the npm package version). */

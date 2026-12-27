@@ -1,3 +1,4 @@
+import { siteAccessIssue, type SiteAccessResult } from "../checks/siteAccess.js";
 import type { CheckIssue, CheckIssueSeverity } from "../checks/issues.js";
 import { formatCliFlags, getPackageVersion } from "../version.js";
 import type { StackProfile } from "./stack.js";
@@ -63,6 +64,8 @@ export type FlightcheckReportAnalysis = {
     issueCount: number;
   };
   reviewPages: ReportReviewPage[];
+  /** Set when the site blocked the scanner or did not answer, so this report is incomplete. */
+  notChecked?: SiteAccessResult;
 };
 
 export type FlightcheckReport = {
@@ -415,6 +418,9 @@ function buildFindings(analysis: ReportAnalysis, tier1: Tier1ReportData, records
   const findings: ReportFinding[] = [];
   const { totalPages } = analysis;
 
+  if (tier1.siteAccess) {
+    findings.push(findingFromCheck(siteAccessIssue(tier1.siteAccess), "infra", "origin"));
+  }
   if (tier1.redirect) {
     for (const issue of tier1.redirect.issues) {
       pushUnique(findings, findingFromCheck(issue, "infra", "origin"));
@@ -613,6 +619,7 @@ function buildAnalysisBlock(
         }
       : undefined,
     reviewPages,
+    ...(tier1.siteAccess ? { notChecked: tier1.siteAccess } : {}),
   };
 }
 
@@ -694,6 +701,11 @@ export function renderReportMarkdown(report: FlightcheckReport): string {
   if (redirectOnly) {
     lines.push(
       "This site redirects at the start URL. Flightcheck checked the redirect setup and skipped a full page crawl.",
+      ""
+    );
+  } else if (analysis.notChecked) {
+    lines.push(
+      "This report is incomplete: part of the site could not be checked, because it blocked the scanner or did not answer.",
       ""
     );
   } else {

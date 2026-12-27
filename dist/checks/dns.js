@@ -58,6 +58,15 @@ export async function analyzeDnsRecords(input) {
     if (!skipMailAuthIssues && mailTxt && !spf) {
         issues.push(issue("missing-spf", "warning", "No SPF TXT record found.", `Add a TXT record on ${mailDomain} starting with \`v=spf1\` that lists your mail senders.`));
     }
+    // Receivers must ignore SPF and DMARC when there is more than one record (RFC 7208, RFC 7489).
+    const spfCount = (mailTxt ?? []).filter((record) => /^v=spf1(?:\s|$)/i.test(record)).length;
+    if (!skipMailAuthIssues && spfCount > 1) {
+        issues.push(issue("multiple-spf", "warning", `${mailDomain} has ${spfCount} SPF records, which makes SPF invalid.`, "Merge the senders into one `v=spf1` TXT record and remove the others."));
+    }
+    const dmarcCount = (dmarcTxt ?? []).filter((record) => /^v=DMARC1\s*(?:;|$)/i.test(record)).length;
+    if (!skipMailAuthIssues && dmarcCount > 1) {
+        issues.push(issue("multiple-dmarc", "warning", `_dmarc.${mailDomain} has ${dmarcCount} DMARC records, so receivers ignore the DMARC policy.`, "Keep one `v=DMARC1` TXT record and remove the others."));
+    }
     if (!skipMailAuthIssues && dmarcTxt && !dmarc) {
         issues.push(issue("missing-dmarc", "warning", "No DMARC TXT record found.", `Add a TXT record on \`_dmarc.${mailDomain}\` starting with \`v=DMARC1;\` (for example \`p=none; rua=mailto:dmarc@${mailDomain}\`).`));
     }

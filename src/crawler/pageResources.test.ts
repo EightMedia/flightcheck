@@ -60,6 +60,8 @@ describe("detectLibraries", () => {
     // Pages Router: the version is a module constant next to the event emitter.
     ['getElementById("__NEXT_DATA__");let G="15.1.2",X=(0,E.default)(),q=e=>[]', "next", "15.1.2"],
     ['$="13.5.6",J=(0,A.default)(),x=()=>{};"__NEXT_DATA__"', "next", "13.5.6"],
+    // Older builds assign it to the module's exports.
+    ['t.version="13.2.4",t.router=n;let W=S.default();"__NEXT_DATA__"', "next", "13.2.4"],
     ['<meta name="generator" content="WordPress 6.4.1" />', "wordpress", "6.4.1"],
     ['<meta content="WordPress 6.4" name="generator">', "wordpress", "6.4"],
     ['<script src="https://code.jquery.com/jquery-3.4.1.min.js">', "jquery", "3.4.1"],

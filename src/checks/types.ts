@@ -5,6 +5,7 @@ import type { PublicFilesCheckResult } from "./public-files.js";
 import type { RedirectCheckResult } from "./redirect.js";
 import type { RobotsTxtCheckResult } from "./robots-txt.js";
 import type { SecurityHeadersCheckResult } from "./security-headers.js";
+import type { SiteAccessResult } from "./siteAccess.js";
 import type { SitemapCheckResult } from "./sitemap.js";
 import type { VulnerableVersionsCheckResult } from "./vulnerable-versions.js";
 
@@ -79,6 +80,8 @@ export type CheckOutputs = {
   crawl?: CrawlCheckResult;
   analyze?: AnalyzeCheckResult;
   redirect?: RedirectCheckResult;
+  /** Only set when the site blocked the scanner or did not answer. */
+  siteAccess?: SiteAccessResult;
   securityHeaders?: SecurityHeadersCheckResult;
   dns?: DnsCheckResult;
   robotsTxt?: RobotsTxtCheckResult;

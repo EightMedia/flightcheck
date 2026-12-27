@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { runChecks } from "./checks/runner.js";
+import { siteAccessIssue } from "./checks/siteAccess.js";
 import { DEFAULT_CHECK_IDS } from "./checks/types.js";
 import { DEFAULT_BURST_DELAY_MS, DEFAULT_CONCURRENCY, DEFAULT_DELAY_MS, DEFAULT_MAX_PAGES, DEFAULT_TIMEOUT_MS, } from "./crawler/defaults.js";
 import { buildDefaultOutputPaths } from "./crawler/outputPaths.js";
@@ -93,10 +94,18 @@ async function main() {
         if (crawlFailure) {
             throw new Error(crawlFailure.error ?? "Crawl check failed.");
         }
+        const { siteAccess } = outputs;
+        if (siteAccess && !crawlResult && !analyzeResult) {
+            throw new Error(siteAccessIssue(siteAccess).message);
+        }
         const summary = {
-            message: crawlResult?.interrupted ? "Flightcheck interrupted, partial reports written" : "Flightcheck reports written",
+            message: crawlResult?.interrupted
+                ? "Flightcheck interrupted, partial reports written"
+                : siteAccess
+                    ? "Flightcheck reports written, but part of the site could not be checked"
+                    : "Flightcheck reports written",
             redirectOnly: outputs.redirect?.redirectOnly ?? false,
-            checks: results.map((result) => ({ id: result.id, status: result.status, durationMs: result.durationMs })),
+            checks: results.map(({ id, status, error, durationMs }) => ({ id, status, durationMs, ...(error ? { error } : {}) })),
         };
         if (outputs.redirect?.redirectOnly) {
             summary.redirect = {

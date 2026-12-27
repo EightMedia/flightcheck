@@ -117,6 +117,7 @@ that does not show its version is not checked.
 - www and non-www both point to the same preferred host
 - SPF (email authentication)
 - DMARC (email authentication)
+- No more than one SPF or DMARC record
 
 SPF, DMARC and www / non-www problems are never more than a warning: they are DNS or hosting
 settings that are often managed outside the site, and the site itself works without them.
@@ -131,6 +132,7 @@ settings that are often managed outside the site, and the site itself works with
 - Sitemap is not empty
 - Sitemap URLs match the pages found on the site
 - Pages found on the site are listed in the sitemap
+- Pages in the sitemap still exist
 
 ## Agent readiness
 

@@ -19,6 +19,8 @@ export type SitemapCheckResult = {
   crawledUrls: string[];
   inSitemapNotCrawled: string[];
   crawledNotInSitemap: string[];
+  /** Sitemap URLs that answered 404 or 410. */
+  brokenInSitemap: string[];
   mismatchPercent: number;
   issues: CheckIssue[];
 };
@@ -26,9 +28,20 @@ export type SitemapCheckResult = {
 export type AnalyzeSitemapCompareInput = {
   sources: SitemapSourceResult[];
   crawledUrls: string[];
+  /** HTTP status per crawled URL; URLs without a status count as normal pages. */
+  crawledStatuses?: Record<string, number | null>;
+  /** The crawl stopped at its page limit, so sitemap URLs that were not crawled say nothing. */
+  crawlLimitReached?: boolean;
   mismatchThresholdPercent?: number;
   excludePatterns?: string[];
 };
+
+const MAX_LISTED_URLS = 10;
+
+function listUrls(urls: string[]): string {
+  const more = urls.length > MAX_LISTED_URLS ? `, and ${urls.length - MAX_LISTED_URLS} more` : "";
+  return urls.slice(0, MAX_LISTED_URLS).join(", ") + more;
+}
 
 function filterComparableUrls(urls: string[], excludePatterns: string[]): string[] {
   const normalized = [...new Set(urls.map((url) => normalizeUrl(url)))];
@@ -73,6 +86,7 @@ export function analyzeSitemapCompare(input: AnalyzeSitemapCompareInput): Sitema
       crawledUrls: filterComparableUrls(input.crawledUrls, excludePatterns),
       inSitemapNotCrawled: [],
       crawledNotInSitemap: [],
+      brokenInSitemap: [],
       mismatchPercent: 0,
       issues,
     };
@@ -99,6 +113,7 @@ export function analyzeSitemapCompare(input: AnalyzeSitemapCompareInput): Sitema
       crawledUrls,
       inSitemapNotCrawled: [],
       crawledNotInSitemap: crawledUrls,
+      brokenInSitemap: [],
       mismatchPercent: crawledUrls.length === 0 ? 0 : 100,
       issues,
     };
@@ -108,9 +123,23 @@ export function analyzeSitemapCompare(input: AnalyzeSitemapCompareInput): Sitema
   const crawledSet = new Set(crawledUrls);
 
   const inSitemapNotCrawled = sitemapPageUrls.filter((url) => !crawledSet.has(url));
-  const crawledNotInSitemap = crawledUrls.filter((url) => !sitemapSet.has(url));
+  const statusOf = (url: string): number | null | undefined => input.crawledStatuses?.[url];
+  // Dead links and blocked pages do not belong in a sitemap.
+  const crawledNotInSitemap = crawledUrls.filter((url) => !sitemapSet.has(url) && (statusOf(url) ?? 200) < 400);
+  const brokenInSitemap = sitemapPageUrls.filter((url) => statusOf(url) === 404 || statusOf(url) === 410);
 
-  if (inSitemapNotCrawled.length > 0) {
+  if (brokenInSitemap.length > 0) {
+    issues.push(
+      issue(
+        "sitemap-broken-url",
+        "error",
+        `${brokenInSitemap.length} sitemap URL(s) no longer exist (404 or 410): ${listUrls(brokenInSitemap)}.`,
+        "Remove these URLs from the sitemap, or restore or redirect the pages."
+      )
+    );
+  }
+
+  if (inSitemapNotCrawled.length > 0 && !input.crawlLimitReached) {
     issues.push(
       issue(
         "sitemap-url-not-crawled",
@@ -126,14 +155,16 @@ export function analyzeSitemapCompare(input: AnalyzeSitemapCompareInput): Sitema
       issue(
         "sitemap-missing-crawled-url",
         "critical",
-        `${crawledNotInSitemap.length} crawled URL(s) are missing from the sitemap.`,
+        `${crawledNotInSitemap.length} crawled URL(s) are missing from the sitemap: ${listUrls(crawledNotInSitemap)}.`,
         "Add the crawled URLs to the sitemap (or regenerate the sitemap from the live route set)."
       )
     );
   }
 
-  const total = new Set([...sitemapPageUrls, ...crawledUrls]).size;
-  const mismatchCount = new Set([...inSitemapNotCrawled, ...crawledNotInSitemap]).size;
+  const total = input.crawlLimitReached ? crawledUrls.length : new Set([...sitemapPageUrls, ...crawledUrls]).size;
+  const mismatchCount = input.crawlLimitReached
+    ? crawledNotInSitemap.length
+    : new Set([...inSitemapNotCrawled, ...crawledNotInSitemap]).size;
   const mismatchPercent = total === 0 ? 0 : (mismatchCount / total) * 100;
 
   if (mismatchPercent > threshold) {
@@ -154,6 +185,7 @@ export function analyzeSitemapCompare(input: AnalyzeSitemapCompareInput): Sitema
     crawledUrls,
     inSitemapNotCrawled,
     crawledNotInSitemap,
+    brokenInSitemap,
     mismatchPercent,
     issues,
   };
@@ -204,6 +236,8 @@ export async function loadSitemapSources(
 export type RunSitemapCheckOptions = {
   startUrl: string;
   crawledUrls: string[];
+  crawledStatuses?: Record<string, number | null>;
+  crawlLimitReached?: boolean;
   robotsSitemapUrls?: string[];
   timeoutMs?: number;
   mismatchThresholdPercent?: number;
@@ -224,6 +258,8 @@ export async function runSitemapCheck(options: RunSitemapCheckOptions): Promise<
   return analyzeSitemapCompare({
     sources,
     crawledUrls: options.crawledUrls,
+    crawledStatuses: options.crawledStatuses,
+    crawlLimitReached: options.crawlLimitReached,
     mismatchThresholdPercent: options.mismatchThresholdPercent,
     excludePatterns: options.excludePatterns,
   });

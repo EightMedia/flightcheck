@@ -10,12 +10,18 @@ export type SitemapCheckResult = {
     crawledUrls: string[];
     inSitemapNotCrawled: string[];
     crawledNotInSitemap: string[];
+    /** Sitemap URLs that answered 404 or 410. */
+    brokenInSitemap: string[];
     mismatchPercent: number;
     issues: CheckIssue[];
 };
 export type AnalyzeSitemapCompareInput = {
     sources: SitemapSourceResult[];
     crawledUrls: string[];
+    /** HTTP status per crawled URL; URLs without a status count as normal pages. */
+    crawledStatuses?: Record<string, number | null>;
+    /** The crawl stopped at its page limit, so sitemap URLs that were not crawled say nothing. */
+    crawlLimitReached?: boolean;
     mismatchThresholdPercent?: number;
     excludePatterns?: string[];
 };
@@ -25,6 +31,8 @@ export declare function loadSitemapSources(candidateUrls: string[], origin: stri
 export type RunSitemapCheckOptions = {
     startUrl: string;
     crawledUrls: string[];
+    crawledStatuses?: Record<string, number | null>;
+    crawlLimitReached?: boolean;
     robotsSitemapUrls?: string[];
     timeoutMs?: number;
     mismatchThresholdPercent?: number;
