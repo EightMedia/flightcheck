@@ -83,4 +83,33 @@ describe("analyzeDnsRecords", () => {
 
     expect(dns.promises.resolve4).toHaveBeenCalledWith("www.example.com");
   });
+
+  it("does not report missing mail records when the DNS lookup itself fails", async () => {
+    vi.spyOn(dns.promises, "resolveTxt").mockRejectedValue(Object.assign(new Error("timeout"), { code: "ETIMEOUT" }));
+
+    const result = await analyzeDnsRecords("example.com");
+
+    expect(result.issues).toEqual([]);
+  });
+
+  it("reports missing mail records when DNS answers that there are none", async () => {
+    vi.spyOn(dns.promises, "resolveTxt").mockRejectedValue(Object.assign(new Error("none"), { code: "ENODATA" }));
+
+    const result = await analyzeDnsRecords("example.com");
+
+    expect(result.issues.map((entry) => entry.id)).toEqual(["missing-spf", "missing-dmarc"]);
+  });
+
+  it("looks up mail records on the domain, not on its www host", async () => {
+    const lookup = vi.spyOn(dns.promises, "resolveTxt").mockImplementation(async (name: string) => {
+      if (name === "example.com") return [["v=spf1 -all"]];
+      if (name === "_dmarc.example.com") return [["v=DMARC1; p=none"]];
+      throw Object.assign(new Error("none"), { code: "ENOTFOUND" });
+    });
+
+    const result = await analyzeDnsRecords("https://www.example.com");
+
+    expect(result.issues).toEqual([]);
+    expect(lookup).toHaveBeenCalledWith("_dmarc.example.com");
+  });
 });

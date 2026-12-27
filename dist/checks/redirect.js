@@ -83,31 +83,32 @@ export function analyzeRedirect(input) {
         issues,
     };
 }
+/** The www/apex alias is DNS and hosting setup that site owners often cannot change, so never more than a warning. */
 export function analyzeWwwAliasRedirect(canonicalUrl, probe) {
     const issues = [];
     const canonicalHost = hostnameFromUrl(canonicalUrl);
     if (probe.status === null) {
-        issues.push(issue("redirect-www-alias-unreachable", "error", `Alternate host is unreachable and should redirect to ${canonicalHost}: ${probe.url}`, `Configure DNS and hosting so the alternate host responds and permanently redirects to ${canonicalHost}.`));
+        issues.push(issue("redirect-www-alias-unreachable", "warning", `Alternate host is unreachable and should redirect to ${canonicalHost}: ${probe.url}`, `Configure DNS and hosting so the alternate host responds and permanently redirects to ${canonicalHost}.`));
         return issues;
     }
     if (!REDIRECT_STATUS_CODES.has(probe.status)) {
-        issues.push(issue("redirect-www-alias-no-redirect", "error", `Alternate host should redirect to ${canonicalHost} but returned status ${probe.status}: ${probe.url}`, `Configure the alternate host to respond with 301/308 Location pointing at ${canonicalHost}.`));
+        issues.push(issue("redirect-www-alias-no-redirect", "warning", `Alternate host should redirect to ${canonicalHost} but returned status ${probe.status}: ${probe.url}`, `Configure the alternate host to respond with 301/308 Location pointing at ${canonicalHost}.`));
         return issues;
     }
     if (!probe.location) {
-        issues.push(issue("redirect-www-alias-missing-location", "error", `Alternate host redirect is missing a Location header: ${probe.url}`, `Add a Location header on the alternate-host redirect targeting ${canonicalHost}.`));
+        issues.push(issue("redirect-www-alias-missing-location", "warning", `Alternate host redirect is missing a Location header: ${probe.url}`, `Add a Location header on the alternate-host redirect targeting ${canonicalHost}.`));
     }
     else if (!probe.resolvedTarget) {
-        issues.push(issue("redirect-www-alias-invalid-location", "error", `Alternate host redirect Location header is not a valid URL: ${probe.url}`, `Set Location to an absolute http(s) URL on ${canonicalHost}.`));
+        issues.push(issue("redirect-www-alias-invalid-location", "warning", `Alternate host redirect Location header is not a valid URL: ${probe.url}`, `Set Location to an absolute http(s) URL on ${canonicalHost}.`));
     }
     else if (hostnameFromUrl(probe.resolvedTarget) !== canonicalHost) {
-        issues.push(issue("redirect-www-alias-wrong-target", "error", `Alternate host redirects to ${probe.resolvedTarget} instead of ${canonicalHost}: ${probe.url}`, `Point the alternate-host redirect at the canonical hostname (${canonicalHost}).`));
+        issues.push(issue("redirect-www-alias-wrong-target", "warning", `Alternate host redirects to ${probe.resolvedTarget} instead of ${canonicalHost}: ${probe.url}`, `Point the alternate-host redirect at the canonical hostname (${canonicalHost}).`));
     }
     if (probe.status !== null && !PERMANENT_REDIRECT_STATUS_CODES.has(probe.status)) {
         issues.push(issue("redirect-www-alias-temporary-status", "warning", `Alternate host redirect uses status ${probe.status}; use 301 or 308 for permanent domain redirects: ${probe.url}`, "Change the alternate-host redirect status to 301 or 308."));
     }
     if (probe.resolvedTarget && probe.targetStatus !== null && probe.targetStatus >= 400) {
-        issues.push(issue("redirect-www-alias-target-unreachable", "error", `Alternate host redirect target returned status ${probe.targetStatus}: ${probe.resolvedTarget}`, "Fix the canonical target URL so the alternate-host redirect lands on a successful page."));
+        issues.push(issue("redirect-www-alias-target-unreachable", "warning", `Alternate host redirect target returned status ${probe.targetStatus}: ${probe.resolvedTarget}`, "Fix the canonical target URL so the alternate-host redirect lands on a successful page."));
     }
     return issues;
 }

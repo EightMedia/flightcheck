@@ -78,6 +78,12 @@ declare const recordSchema: z.ZodObject<{
             source: z.ZodString;
         }, z.core.$strip>>;
         scannedAssets: z.ZodNumber;
+        mixedContent: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        scriptsWithoutIntegrity: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        libraries: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            version: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>;
     images: z.ZodOptional<z.ZodObject<{
         issues: z.ZodArray<z.ZodObject<{
@@ -182,6 +188,12 @@ export declare const reportSchema: z.ZodArray<z.ZodObject<{
             source: z.ZodString;
         }, z.core.$strip>>;
         scannedAssets: z.ZodNumber;
+        mixedContent: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        scriptsWithoutIntegrity: z.ZodOptional<z.ZodArray<z.ZodString>>;
+        libraries: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            name: z.ZodString;
+            version: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>;
     images: z.ZodOptional<z.ZodObject<{
         issues: z.ZodArray<z.ZodObject<{

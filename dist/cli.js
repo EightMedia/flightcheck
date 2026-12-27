@@ -25,7 +25,7 @@ async function main() {
         .option("--json-only", "Skip analyze report generation", false)
         .option("--errors-only", "Include only critical/error findings in the Markdown report", false)
         .option("--parallel", "Run independent checks in parallel", false)
-        .option("--checks <ids>", "Comma-separated checks to run (crawl,analyze,lighthouse,security-headers,dns,robots-txt,sitemap,agent-ready)")
+        .option("--checks <ids>", "Comma-separated checks to run (crawl,analyze,lighthouse,security-headers,dns,robots-txt,sitemap,agent-ready,public-files,vulnerable-versions)")
         .option("--max-pages <n>", "Maximum pages to crawl (default 100; prefers structural pages, samples leaf URLs under large list branches)", String(DEFAULT_MAX_PAGES))
         .option("--delay-ms <n>", "Delay between requests in ms", String(DEFAULT_DELAY_MS))
         .option("--timeout-ms <n>", "Request timeout in ms", String(DEFAULT_TIMEOUT_MS))

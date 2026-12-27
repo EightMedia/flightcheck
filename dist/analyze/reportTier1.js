@@ -197,7 +197,9 @@ export function countTier1InfraIssues(tier1) {
         (tier1.securityHeaders?.issues.length ?? 0) +
         (tier1.robotsTxt?.issues.length ?? 0) +
         (tier1.sitemap?.issues.length ?? 0) +
-        (tier1.agentReady?.issues.length ?? 0));
+        (tier1.agentReady?.issues.length ?? 0) +
+        (tier1.publicFiles?.issues.length ?? 0) +
+        (tier1.vulnerableVersions?.issues.length ?? 0));
 }
 function buildInfraSummaryParts(tier1, redirectOnly) {
     const parts = [];
@@ -221,6 +223,12 @@ function buildInfraSummaryParts(tier1, redirectOnly) {
     }
     if (tier1.agentReady) {
         parts.push(`agent readiness (${tier1.agentReady.issues.length} issue(s))`);
+    }
+    if (tier1.publicFiles) {
+        parts.push(`public files (${tier1.publicFiles.issues.length} issue(s))`);
+    }
+    if (tier1.vulnerableVersions) {
+        parts.push(`vulnerable versions (${tier1.vulnerableVersions.issues.length} issue(s))`);
     }
     return parts;
 }

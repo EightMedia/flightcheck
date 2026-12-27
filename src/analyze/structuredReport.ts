@@ -365,7 +365,53 @@ function aggregatePageFindings(
   return map;
 }
 
-function buildFindings(analysis: ReportAnalysis, tier1: Tier1ReportData): ReportFinding[] {
+type PageResourceKey = "mixedContent" | "scriptsWithoutIntegrity";
+
+function pageResourceFinding(
+  records: ReportRecord[],
+  key: PageResourceKey,
+  describe: (resources: string) => Pick<ReportFinding, "id" | "severity" | "title" | "message" | "fix">
+): ReportFinding[] {
+  const pages = records.filter((record) => (record.security?.[key]?.length ?? 0) > 0);
+  if (pages.length === 0) return [];
+  const resources = [...new Set(pages.flatMap((record) => record.security?.[key] ?? []))];
+  const examples = resources.slice(0, 3).map((url) => `\`${url}\``).join(", ");
+  const more = resources.length > 3 ? `, and ${resources.length - 3} more` : "";
+  return [
+    {
+      ...describe(examples + more),
+      category: "security",
+      scope: "page",
+      urls: pages.map((record) => record.url),
+      count: pages.length,
+    },
+  ];
+}
+
+function collectPageResourceFindings(records: ReportRecord[], tier1: Tier1ReportData): ReportFinding[] {
+  const csp = tier1.securityHeaders?.headers["content-security-policy"] ?? "";
+  const upgradesInsecureRequests = /\bupgrade-insecure-requests\b/i.test(csp);
+  return [
+    ...(upgradesInsecureRequests
+      ? []
+      : pageResourceFinding(records, "mixedContent", (resources) => ({
+          id: "mixed-content",
+          severity: "warning",
+          title: "Mixed content",
+          message: `HTTPS pages load or submit to insecure http:// URLs: ${resources}.`,
+          fix: "Use https:// for these URLs, or remove resources that are not available over HTTPS.",
+        }))),
+    ...pageResourceFinding(records, "scriptsWithoutIntegrity", (resources) => ({
+      id: "script-without-integrity",
+      severity: "review",
+      title: "External scripts without integrity check",
+      message: `Fixed-version scripts from another host run without an integrity hash: ${resources}.`,
+      fix: "Add `integrity` and `crossorigin` attributes, or serve the script from your own domain.",
+    })),
+  ];
+}
+
+function buildFindings(analysis: ReportAnalysis, tier1: Tier1ReportData, records: ReportRecord[]): ReportFinding[] {
   const findings: ReportFinding[] = [];
   const { totalPages } = analysis;
 
@@ -399,6 +445,18 @@ function buildFindings(analysis: ReportAnalysis, tier1: Tier1ReportData): Report
       pushUnique(findings, findingFromCheck(issue, "infra", "origin"));
     }
   }
+  if (tier1.publicFiles) {
+    for (const issue of tier1.publicFiles.issues) {
+      pushUnique(findings, findingFromCheck(issue, "security", "origin"));
+    }
+  }
+
+  if (tier1.vulnerableVersions) {
+    for (const issue of tier1.vulnerableVersions.issues) {
+      pushUnique(findings, findingFromCheck(issue, "security", "site-wide"));
+    }
+  }
+  findings.push(...collectPageResourceFindings(records, tier1));
 
   for (const page of analysis.securityPages) {
     for (const secret of page.secrets) {
@@ -571,7 +629,7 @@ export async function buildStructuredReport(
   options: BuildStructuredReportOptions = {}
 ): Promise<FlightcheckReport> {
   const analysis = await buildReportAnalysis(records, tier1, options);
-  const findings = buildFindings(analysis, tier1);
+  const findings = buildFindings(analysis, tier1, records);
   return {
     version: FLIGHTCHECK_REPORT_VERSION,
     flightcheckVersion: options.flightcheckVersion ?? getPackageVersion(),

@@ -68,14 +68,45 @@ For developers implementing or extending checks, see [check-api.md](./check-api.
 - Leaked API keys / secrets in page HTML
 - Leaked API keys / secrets in same-site JavaScript
 
+Recognized secrets: Sanity, AWS, Google, GitHub, GitLab, npm, Stripe, Slack, OpenAI, Anthropic
+and SendGrid keys, database URLs with a password, private keys, and generic `password` / `api_key`
+assignments. Values are masked in reports and are never sent to the provider to test them.
+
+## Security (resources on the page)
+
+- Mixed content: `http://` resources or forms on an HTTPS page
+- Fixed-version scripts from another host without an integrity hash. Scripts that update themselves,
+  such as tag managers, are skipped because a hash would break them
+
+## Security (publicly readable files)
+
+- Environment files (`.env`, `.env.local`, `.env.production`)
+- Git metadata (`.git/HEAD`)
+- Common backup files (SQL dumps, `backup.zip`, `backup.tar.gz`, `wp-config.php.bak`)
+- Source maps of the scripts on the homepage (at most 20)
+
+A file is only reported when its content matches, so a site that answers every URL with a normal
+page is not flagged. File contents never end up in the report.
+
+## Security (known vulnerable versions)
+
+- Libraries that show their version, such as jQuery, Bootstrap, AngularJS, Next.js and files from
+  public CDNs, looked up in the npm advisory database
+- WordPress core, looked up at WordPress.org
+
+Only library names and versions are sent, never the site. This is not a dependency scan: a library
+that does not show its version is not checked.
+
 ## Security headers (site-wide)
 
-- HSTS (force HTTPS)
-- Content Security Policy
-- Clickjacking protection (X-Frame-Options or CSP)
+- HSTS (force HTTPS), valid for at least 180 days
+- Content Security Policy that really limits scripts (no `unsafe-inline`, `unsafe-eval` or wildcards)
+- Clickjacking protection (X-Frame-Options or CSP) with a value that browsers accept
 - X-Content-Type-Options (nosniff)
-- Referrer-Policy
+- Referrer-Policy that does not leak full URLs
 - Permissions-Policy
+- CORS that accepts any origin together with credentials
+- Homepage cookies without `Secure`, `HttpOnly` or `SameSite`
 
 ## Domain & redirects
 
@@ -85,6 +116,9 @@ For developers implementing or extending checks, see [check-api.md](./check-api.
 - www and non-www both point to the same preferred host
 - SPF (email authentication)
 - DMARC (email authentication)
+
+SPF, DMARC and www / non-www problems are never more than a warning: they are DNS or hosting
+settings that are often managed outside the site, and the site itself works without them.
 
 ## Search engines (robots & sitemap)
 

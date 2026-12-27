@@ -32,7 +32,7 @@ Key flags:
   (paired `*-report.json` is written next to it)
 - `--json-only` write crawl JSON only; with `--json-only`, default checks fall back to `crawl` only
 - `--errors-only` include only critical/error findings in the Markdown report
-- `--checks <ids>` comma-separated checks; default: all implemented checks (`crawl`, `security-headers`, `dns`, `robots-txt`, `sitemap`, `analyze`)
+- `--checks <ids>` comma-separated checks; default: all implemented checks (`crawl`, `security-headers`, `dns`, `robots-txt`, `sitemap`, `agent-ready`, `public-files`, `vulnerable-versions`, `analyze`)
 - `--parallel` run independent checks in the same wave concurrently
 - `--max-pages <n>` (default **100**) — hard crawl budget with smart URL selection (see below)
 - `--delay-ms <n>`

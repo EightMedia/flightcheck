@@ -78,6 +78,9 @@ const recordSchema = z.object({
         .object({
         secrets: z.array(secretFindingSchema),
         scannedAssets: z.number(),
+        mixedContent: z.array(z.string()).optional(),
+        scriptsWithoutIntegrity: z.array(z.string()).optional(),
+        libraries: z.array(z.object({ name: z.string(), version: z.string() })).optional(),
     })
         .optional(),
     images: z.object({ issues: z.array(crawlIssueSchema) }).optional(),

@@ -1,10 +1,12 @@
 import type { CheckIssue } from "../checks/issues.js";
 import type { AgentReadyCheckResult } from "../checks/agent-ready.js";
 import type { DnsCheckResult } from "../checks/dns.js";
+import type { PublicFilesCheckResult } from "../checks/public-files.js";
 import type { RedirectCheckResult } from "../checks/redirect.js";
 import type { RobotsTxtCheckResult } from "../checks/robots-txt.js";
 import type { SecurityHeadersCheckResult } from "../checks/security-headers.js";
 import type { SitemapCheckResult } from "../checks/sitemap.js";
+import type { VulnerableVersionsCheckResult } from "../checks/vulnerable-versions.js";
 
 export type Tier1ReportData = {
   redirect?: RedirectCheckResult;
@@ -13,6 +15,8 @@ export type Tier1ReportData = {
   robotsTxt?: RobotsTxtCheckResult;
   sitemap?: SitemapCheckResult;
   agentReady?: AgentReadyCheckResult;
+  publicFiles?: PublicFilesCheckResult;
+  vulnerableVersions?: VulnerableVersionsCheckResult;
 };
 
 export type BuildMarkdownOptions = {
@@ -253,7 +257,9 @@ export function countTier1InfraIssues(tier1: Tier1ReportData): number {
     (tier1.securityHeaders?.issues.length ?? 0) +
     (tier1.robotsTxt?.issues.length ?? 0) +
     (tier1.sitemap?.issues.length ?? 0) +
-    (tier1.agentReady?.issues.length ?? 0)
+    (tier1.agentReady?.issues.length ?? 0) +
+    (tier1.publicFiles?.issues.length ?? 0) +
+    (tier1.vulnerableVersions?.issues.length ?? 0)
   );
 }
 
@@ -286,6 +292,12 @@ function buildInfraSummaryParts(tier1: Tier1ReportData, redirectOnly: boolean): 
   }
   if (tier1.agentReady) {
     parts.push(`agent readiness (${tier1.agentReady.issues.length} issue(s))`);
+  }
+  if (tier1.publicFiles) {
+    parts.push(`public files (${tier1.publicFiles.issues.length} issue(s))`);
+  }
+  if (tier1.vulnerableVersions) {
+    parts.push(`vulnerable versions (${tier1.vulnerableVersions.issues.length} issue(s))`);
   }
   return parts;
 }

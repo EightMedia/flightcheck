@@ -1,10 +1,12 @@
 import type { VerificationRecord } from "../crawler/schema.js";
 import type { AgentReadyCheckResult } from "./agent-ready.js";
 import type { DnsCheckResult } from "./dns.js";
+import type { PublicFilesCheckResult } from "./public-files.js";
 import type { RedirectCheckResult } from "./redirect.js";
 import type { RobotsTxtCheckResult } from "./robots-txt.js";
 import type { SecurityHeadersCheckResult } from "./security-headers.js";
 import type { SitemapCheckResult } from "./sitemap.js";
+import type { VulnerableVersionsCheckResult } from "./vulnerable-versions.js";
 
 export const CHECK_IDS = [
   "crawl",
@@ -15,6 +17,8 @@ export const CHECK_IDS = [
   "robots-txt",
   "sitemap",
   "agent-ready",
+  "public-files",
+  "vulnerable-versions",
 ] as const;
 
 export type CheckId = (typeof CHECK_IDS)[number];
@@ -26,7 +30,9 @@ export type ImplementedCheckId =
   | "dns"
   | "robots-txt"
   | "sitemap"
-  | "agent-ready";
+  | "agent-ready"
+  | "public-files"
+  | "vulnerable-versions";
 
 export type PlannedCheckId = Exclude<CheckId, ImplementedCheckId>;
 
@@ -38,6 +44,8 @@ export const DEFAULT_CHECK_IDS: CheckId[] = [
   "robots-txt",
   "sitemap",
   "agent-ready",
+  "public-files",
+  "vulnerable-versions",
   "analyze",
 ];
 
@@ -76,6 +84,8 @@ export type CheckOutputs = {
   robotsTxt?: RobotsTxtCheckResult;
   sitemap?: SitemapCheckResult;
   agentReady?: AgentReadyCheckResult;
+  publicFiles?: PublicFilesCheckResult;
+  vulnerableVersions?: VulnerableVersionsCheckResult;
 };
 
 export type CheckDefinition<TData = unknown> = {

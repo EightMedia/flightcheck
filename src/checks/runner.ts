@@ -19,7 +19,8 @@ export function planCheckWaves(requestedChecks: CheckId[]): CheckId[][] {
     waves.push(independent);
   }
 
-  const afterCrawl = (["sitemap"] as CheckId[]).filter((id) => requested.has(id));
+  // public-files requests paths that some firewalls block visitors for, so it must not run during the crawl.
+  const afterCrawl = (["sitemap", "public-files", "vulnerable-versions"] as CheckId[]).filter((id) => requested.has(id));
   if (afterCrawl.length > 0) {
     waves.push(afterCrawl);
   }

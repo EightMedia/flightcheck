@@ -24,6 +24,7 @@ import { extractSameOriginScripts } from "./jsAssets.js";
 import { loadRobotsPolicy } from "./robots.js";
 import { writeReportToFile } from "./reporter.js";
 import { scanText } from "./secrets.js";
+import { detectLibraries, findMixedContent, findScriptsWithoutIntegrity, type DetectedLibrary } from "./pageResources.js";
 import type { SecretFinding, VerificationRecord } from "./schema.js";
 import { createDiscoveryGate } from "./smartPageSelection.js";
 import { matchesExcludePattern, normalizeUrl, sleep } from "./urlUtils.js";
@@ -64,7 +65,7 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
   }
   const activeGroups = options.activeGroups ?? new Set<CheckGroup>(CHECK_GROUPS);
   const revealSecrets = options.revealSecrets ?? false;
-  const jsScanCache = new Map<string, SecretFinding[]>();
+  const jsScanCache = new Map<string, { secrets: SecretFinding[]; libraries: DetectedLibrary[] }>();
   const failedAssets = new Set<string>();
 
   const fetchText = async (assetUrl: string): Promise<string | null> => {
@@ -94,8 +95,9 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
   const scanSecurity = async (
     html: string,
     pageUrl: string
-  ): Promise<{ secrets: SecretFinding[]; scannedAssets: number }> => {
+  ): Promise<VerificationRecord["security"]> => {
     const secrets: SecretFinding[] = [...scanText(html, "html", revealSecrets)];
+    const libraries = detectLibraries(html);
     const scripts = extractSameOriginScripts(html, pageUrl, origin);
     let scannedAssets = 0;
     for (const scriptUrl of scripts) {
@@ -104,13 +106,20 @@ export async function runCrawler(options: RunCrawlerOptions): Promise<{ records:
       if (!assetFindings) {
         const js = await fetchText(scriptUrl);
         if (js === null) { failedAssets.add(scriptUrl); continue; }
-        assetFindings = scanText(js, scriptUrl, revealSecrets);
+        assetFindings = { secrets: scanText(js, scriptUrl, revealSecrets), libraries: detectLibraries(js) };
         jsScanCache.set(scriptUrl, assetFindings);
       }
       scannedAssets += 1;
-      secrets.push(...assetFindings);
+      secrets.push(...assetFindings.secrets);
+      libraries.push(...assetFindings.libraries);
     }
-    return { secrets, scannedAssets };
+    return {
+      secrets,
+      scannedAssets,
+      mixedContent: findMixedContent(html, pageUrl),
+      scriptsWithoutIntegrity: findScriptsWithoutIntegrity(html, pageUrl),
+      libraries,
+    };
   };
 
   const robotsPolicy = respectRobotsTxt ? await loadRobotsPolicy(origin, timeoutMs) : null;

@@ -12,11 +12,13 @@ For a plain-language list of what is audited, see [checks.md](./checks.md).
 | --- | --- | --- |
 | `crawl` | implemented | Crawl pages and collect SEO, metadata, tracking, and security data |
 | `analyze` | implemented | Turn crawl JSON into `*-report.json` + human-readable `*-report.md` |
-| `security-headers` | implemented | Verify HTTP security headers (CSP, HSTS, etc.) |
+| `security-headers` | implemented | Verify HTTP security headers (CSP, HSTS, CORS, etc.), including whether their values are effective, and homepage cookie attributes |
 | `dns` | implemented | Verify DNS records, SPF/DMARC, and domain ownership signals. SPF/DMARC missing-record warnings are skipped on Vercel/Netlify platform preview hostnames (`*.vercel.app`, `*.netlify.app`) |
 | `robots-txt` | implemented | Report robots.txt presence, sitemap directives, and crawl blocks |
 | `sitemap` | implemented | Verify sitemap exists and exactly matches crawled URLs (same hostname and path; follows sitemap index files; runs after crawl; seeds crawl with sitemap URLs) |
 | `agent-ready` | implemented | AI agent discoverability: Content Signals, AI bot rules, llms.txt, Markdown negotiation, Link headers, well-known protocol cards |
+| `public-files` | implemented | Detect publicly readable `.env` files, Git metadata, backups and source maps (at most 31 requests; runs after crawl) |
+| `vulnerable-versions` | implemented | Look up library and WordPress versions found by the crawl in the npm advisory database and at WordPress.org. Status `failure` means a lookup failed; other results are kept |
 | `lighthouse` | planned | Lighthouse performance, accessibility, and best-practices audits |
 | `redirect` | implemented | Always-on pipeline check (not a `--checks` registry id): probes the start URL for HTTP redirects, validates the apex ↔ www alias (skipped on Vercel/Netlify platform preview hostnames), and drives redirect-only mode (`dns`, `analyze`) |
 
@@ -57,7 +59,7 @@ const { outputs, results } = await runChecks({
 });
 ```
 
-Default checks: `crawl`, `security-headers`, `dns`, `robots-txt`, `sitemap`, `agent-ready`, `analyze`.
+Default checks: `crawl`, `security-headers`, `dns`, `robots-txt`, `sitemap`, `agent-ready`, `public-files`, `vulnerable-versions`, `analyze`.
 
 Run a single check:
 
@@ -71,7 +73,7 @@ Run independent Tier 1 checks in parallel:
 ```typescript
 await runChecks({
   startUrl: "https://example.com",
-  checks: ["crawl", "security-headers", "dns", "robots-txt", "sitemap", "agent-ready", "analyze"],
+  checks: ["crawl", "security-headers", "dns", "robots-txt", "sitemap", "agent-ready", "public-files", "vulnerable-versions", "analyze"],
   parallel: true,
 });
 ```
@@ -91,7 +93,7 @@ import {
 Wave planning:
 
 - Wave 1 (parallel-capable): `crawl`, `lighthouse`, `security-headers`, `dns`, `robots-txt`, `agent-ready`
-- Wave 2 (after crawl): `sitemap`
+- Wave 2 (after crawl): `sitemap`, `public-files`, `vulnerable-versions`
 - Wave 3: `analyze` (uses crawl output when available)
 
 ## CLI

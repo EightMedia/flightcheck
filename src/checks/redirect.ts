@@ -154,6 +154,7 @@ export function analyzeRedirect(input: RedirectProbeInput): RedirectCheckResult 
   };
 }
 
+/** The www/apex alias is DNS and hosting setup that site owners often cannot change, so never more than a warning. */
 export function analyzeWwwAliasRedirect(
   canonicalUrl: string,
   probe: Pick<RedirectProbeInput, "url" | "status" | "location" | "resolvedTarget" | "targetStatus">
@@ -165,7 +166,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-unreachable",
-        "error",
+        "warning",
         `Alternate host is unreachable and should redirect to ${canonicalHost}: ${probe.url}`,
         `Configure DNS and hosting so the alternate host responds and permanently redirects to ${canonicalHost}.`
       )
@@ -177,7 +178,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-no-redirect",
-        "error",
+        "warning",
         `Alternate host should redirect to ${canonicalHost} but returned status ${probe.status}: ${probe.url}`,
         `Configure the alternate host to respond with 301/308 Location pointing at ${canonicalHost}.`
       )
@@ -189,7 +190,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-missing-location",
-        "error",
+        "warning",
         `Alternate host redirect is missing a Location header: ${probe.url}`,
         `Add a Location header on the alternate-host redirect targeting ${canonicalHost}.`
       )
@@ -198,7 +199,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-invalid-location",
-        "error",
+        "warning",
         `Alternate host redirect Location header is not a valid URL: ${probe.url}`,
         `Set Location to an absolute http(s) URL on ${canonicalHost}.`
       )
@@ -207,7 +208,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-wrong-target",
-        "error",
+        "warning",
         `Alternate host redirects to ${probe.resolvedTarget} instead of ${canonicalHost}: ${probe.url}`,
         `Point the alternate-host redirect at the canonical hostname (${canonicalHost}).`
       )
@@ -229,7 +230,7 @@ export function analyzeWwwAliasRedirect(
     issues.push(
       issue(
         "redirect-www-alias-target-unreachable",
-        "error",
+        "warning",
         `Alternate host redirect target returned status ${probe.targetStatus}: ${probe.resolvedTarget}`,
         "Fix the canonical target URL so the alternate-host redirect lands on a successful page."
       )

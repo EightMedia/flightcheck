@@ -1,0 +1,101 @@
+import { loadHtml } from "./loadHtml.js";
+/** Elements that load or submit to a URL; plain links and canonical URLs are not mixed content. */
+const RESOURCE_ATTRIBUTES = [
+    ['link[rel~="stylesheet"][href]', "href"],
+    ["script[src]", "src"],
+    ["img[src]", "src"],
+    ["iframe[src]", "src"],
+    ["video[src], audio[src], source[src]", "src"],
+    ["object[data]", "data"],
+    ["form[action]", "action"],
+];
+const EXACT_VERSION = /[@/_-]v?\d+\.\d+\.\d+/;
+function resolveUrl(value, baseUrl) {
+    const trimmed = value?.trim();
+    if (!trimmed)
+        return null;
+    try {
+        return new URL(trimmed, baseUrl);
+    }
+    catch {
+        return null;
+    }
+}
+/** http:// resources and forms on a page that is served over https. */
+export function findMixedContent(html, pageUrl) {
+    if (!pageUrl.startsWith("https:"))
+        return [];
+    const { $ } = loadHtml(html);
+    const urls = new Set();
+    for (const [selector, attribute] of RESOURCE_ATTRIBUTES) {
+        $(selector).each((_, element) => {
+            const url = resolveUrl($(element).attr(attribute), pageUrl);
+            if (url?.protocol === "http:")
+                urls.add(url.toString());
+        });
+    }
+    return [...urls];
+}
+/**
+ * Scripts from another origin that have a fixed version but no integrity hash. Scripts without an
+ * exact version (tag managers, analytics) change at any time, so a hash would break them.
+ */
+export function findScriptsWithoutIntegrity(html, pageUrl) {
+    const { $ } = loadHtml(html);
+    const { origin } = new URL(pageUrl);
+    const urls = new Set();
+    $("script[src]:not([integrity])").each((_, element) => {
+        const url = resolveUrl($(element).attr("src"), pageUrl);
+        if (!url || url.origin === origin || !EXACT_VERSION.test(url.pathname))
+            return;
+        urls.add(url.toString());
+    });
+    return [...urls];
+}
+const VERSION = String.raw `(\d+\.\d+\.\d+)(?![\w.-])`;
+/** Banners and globals in which a library states its own version. */
+const NAMED_PATTERNS = [
+    ["jquery", new RegExp(String.raw `\bjQuery (?:JavaScript Library )?v${VERSION}`, "g")],
+    ["jquery", /\/jquery-(\d+\.\d+\.\d+)(?:\.slim)?(?:\.min)?\.js/g],
+    ["jquery", /\/jquery(?:\.min)?\.js\?ver=(\d+\.\d+\.\d+)/g],
+    ["jquery-ui", new RegExp(String.raw `\bjQuery UI - v${VERSION}`, "g")],
+    ["jquery-ui", /code\.jquery\.com\/ui\/(\d+\.\d+\.\d+)\//g],
+    ["bootstrap", new RegExp(String.raw `\bBootstrap v${VERSION}`, "g")],
+    ["angular", new RegExp(String.raw `\bAngularJS v${VERSION}`, "g")],
+    ["next", /\bwindow\.next\s*=\s*\{\s*version:\s*["'](\d+\.\d+\.\d+(?:-[\w.]+)?)["']/g],
+    ["wordpress", /<meta\s[^>]{0,200}content=["']WordPress (\d+\.\d+(?:\.\d+)?)["']/gi],
+];
+const NPM_CDN_PATTERN = /(?:cdn\.jsdelivr\.net\/npm|unpkg\.com)\/((?:@[\w.-]{1,100}\/)?[\w.-]{1,100})@(\d+\.\d+\.\d+)(?=[/"'?])/g;
+const LIBS_CDN_PATTERN = /(?:cdnjs\.cloudflare\.com|ajax\.googleapis\.com)\/ajax\/libs\/([\w.-]{1,100})\/(\d+\.\d+\.\d+)\//g;
+/** cdnjs and Google Hosted Libraries use their own names; only names known to match npm are mapped. */
+const LIBS_CDN_TO_NPM = {
+    "angular.js": "angular",
+    angularjs: "angular",
+    axios: "axios",
+    dompurify: "dompurify",
+    "handlebars.js": "handlebars",
+    jquery: "jquery",
+    jqueryui: "jquery-ui",
+    "lodash.js": "lodash",
+    "moment.js": "moment",
+    "twitter-bootstrap": "bootstrap",
+};
+/** Libraries whose exact version is visible in HTML or JavaScript. */
+export function detectLibraries(text) {
+    const found = new Map();
+    const add = (name, version) => {
+        found.set(`${name}@${version}`, { name, version });
+    };
+    for (const [name, pattern] of NAMED_PATTERNS) {
+        for (const match of text.matchAll(pattern))
+            add(name, match[1]);
+    }
+    for (const match of text.matchAll(NPM_CDN_PATTERN))
+        add(match[1], match[2]);
+    for (const match of text.matchAll(LIBS_CDN_PATTERN)) {
+        const name = LIBS_CDN_TO_NPM[match[1].toLowerCase()];
+        if (name)
+            add(name, match[2]);
+    }
+    return [...found.values()];
+}

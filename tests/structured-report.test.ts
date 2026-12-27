@@ -81,6 +81,52 @@ describe("buildStructuredReport", () => {
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
   });
 
+  it("reports exposed public files as security findings", async () => {
+    const report = await buildStructuredReport("fixture-raw.json", [makeRecord()], {
+      publicFiles: {
+        url: "https://example.com",
+        exposed: ["/.env"],
+        issues: [{ id: "exposed-env-file", severity: "critical", message: "/.env is publicly readable." }],
+      },
+    });
+
+    expect(report.findings[0]).toMatchObject({
+      id: "exposed-env-file",
+      severity: "critical",
+      category: "security",
+      scope: "origin",
+    });
+  });
+
+  it("groups mixed content and unprotected scripts from all pages into one finding each", async () => {
+    const security = {
+      secrets: [],
+      scannedAssets: 0,
+      mixedContent: ["http://cdn.test/a.png"],
+      scriptsWithoutIntegrity: ["https://code.jquery.com/jquery-3.7.1.min.js"],
+    };
+    const records = [makeRecord({ security }), makeRecord({ url: "https://example.com/about", security })];
+    const report = await buildStructuredReport("fixture-raw.json", records);
+    const urls = ["https://example.com/", "https://example.com/about"];
+
+    expect(report.findings.filter((finding) => finding.category === "security")).toEqual([
+      expect.objectContaining({ id: "mixed-content", severity: "warning", urls, count: 2 }),
+      expect.objectContaining({ id: "script-without-integrity", severity: "review", urls, count: 2 }),
+    ]);
+  });
+
+  it("does not report mixed content when the CSP upgrades insecure requests", async () => {
+    const security = { secrets: [], scannedAssets: 0, mixedContent: ["http://cdn.test/a.png"] };
+    const report = await buildStructuredReport("fixture-raw.json", [makeRecord({ security })], {
+      securityHeaders: {
+        url: "https://example.com",
+        headers: { "content-security-policy": "default-src 'self'; upgrade-insecure-requests" },
+        issues: [],
+      },
+    });
+    expect(report.findings.filter((finding) => finding.id === "mixed-content")).toEqual([]);
+  });
+
   it("renders plain-language Markdown from the JSON model", async () => {
     const report = await buildStructuredReport(
       "fixture-raw.json",

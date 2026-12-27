@@ -115,7 +115,7 @@ This writes timestamped files in `./flightcheck/`, for example:
 - `./flightcheck/20260618.1413-example.com-report.md`
 
 By default this runs all implemented checks: crawl, security headers, DNS, robots.txt,
-sitemap, agent readiness, and analyze. If the start URL is a domain redirect, only
+sitemap, agent readiness, public files, vulnerable versions, and analyze. If the start URL is a domain redirect, only
 redirect validation, DNS, and analyze run. Use `--checks crawl` to force a full crawl on
 redirect domains. Use `--checks` for a subset, or `--json-only` for crawl JSON only.
 

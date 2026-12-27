@@ -1,0 +1,173 @@
+import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT } from "../crawler/defaults.js";
+import { extractSameOriginScripts } from "../crawler/jsAssets.js";
+import { issue, type CheckIssue } from "./issues.js";
+import { toggleWwwHostname } from "./redirect.js";
+
+export type PublicFilesCheckResult = {
+  /** Origin that was probed. */
+  url: string;
+  /** Paths that are publicly readable. File contents are never stored. */
+  exposed: string[];
+  issues: CheckIssue[];
+};
+
+type FileKind = "env" | "git" | "backup";
+
+type FileProbe = {
+  path: string;
+  kind: FileKind;
+  /** Recognizes the real file, so catch-all pages that answer 200 are not reported. */
+  matches: (body: Buffer) => boolean;
+};
+
+const MAX_HOMEPAGE_BYTES = 1024 * 1024;
+const MAX_PROBE_BYTES = 64 * 1024;
+const MAX_SOURCE_MAP_PROBES = 20;
+const PROBE_CONCURRENCY = 5;
+
+const isHtml = (text: string): boolean => /^\s*</.test(text) && !/^\s*<\?php/i.test(text);
+
+const textMatch =
+  (pattern: RegExp) =>
+  (body: Buffer): boolean => {
+    const text = body.toString("utf8");
+    return !isHtml(text) && pattern.test(text);
+  };
+
+const startsWithBytes =
+  (...signature: number[]) =>
+  (body: Buffer): boolean =>
+    body.subarray(0, signature.length).equals(Buffer.from(signature));
+
+const isEnvFile = textMatch(/^(?:export )?[A-Z][A-Z0-9_]*[ \t]*=/m);
+const isSqlDump = textMatch(/^(?:-- (?:MySQL|MariaDB|PostgreSQL)|(?:CREATE|DROP) TABLE |INSERT INTO )/im);
+const isZip = startsWithBytes(0x50, 0x4b, 0x03, 0x04);
+const isGzip = startsWithBytes(0x1f, 0x8b);
+const isSourceMap = textMatch(/^\s*\{[^]*"version"\s*:\s*3\b/);
+
+const FILE_PROBES: FileProbe[] = [
+  { path: "/.env", kind: "env", matches: isEnvFile },
+  { path: "/.env.local", kind: "env", matches: isEnvFile },
+  { path: "/.env.production", kind: "env", matches: isEnvFile },
+  { path: "/.git/HEAD", kind: "git", matches: textMatch(/^(?:ref: refs\/|[0-9a-f]{40}\s*$)/) },
+  { path: "/backup.sql", kind: "backup", matches: isSqlDump },
+  { path: "/dump.sql", kind: "backup", matches: isSqlDump },
+  { path: "/database.sql", kind: "backup", matches: isSqlDump },
+  { path: "/backup.zip", kind: "backup", matches: isZip },
+  { path: "/backup.tar.gz", kind: "backup", matches: isGzip },
+  { path: "/wp-config.php.bak", kind: "backup", matches: textMatch(/\bDB_(?:NAME|USER|PASSWORD)\b/) },
+];
+
+function exposedFileIssue(path: string, kind: FileKind): CheckIssue {
+  switch (kind) {
+    case "env":
+      return issue(
+        "exposed-env-file",
+        "critical",
+        `Environment file \`${path}\` is publicly readable.`,
+        `Remove \`${path}\` from the deployed files, block dotfiles on the server, and rotate every credential in it.`
+      );
+    case "git":
+      return issue(
+        "exposed-git-directory",
+        "critical",
+        `Git metadata is publicly readable (\`${path}\`), which can expose the full source code and history.`,
+        "Deploy without the `.git` directory or block it on the server, and rotate credentials that were ever committed."
+      );
+    case "backup":
+      return issue(
+        "exposed-backup-file",
+        "critical",
+        `Backup file \`${path}\` is publicly readable.`,
+        `Remove \`${path}\` from the web root and rotate any credentials it contains.`
+      );
+  }
+}
+
+function sourceMapsIssue(paths: string[]): CheckIssue {
+  const examples = paths.slice(0, 3).map((path) => `\`${path}\``).join(", ");
+  return issue(
+    "exposed-source-maps",
+    "warning",
+    `${paths.length} source map(s) are publicly readable and can reveal the original source code, e.g. ${examples}.`,
+    "Turn off production source maps, or upload them to your error tracker and delete them before deploying. Ignore this if the source code is public."
+  );
+}
+
+async function readBody(response: Response, maxBytes: number): Promise<Buffer> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (response.body) {
+    // Leaving the loop early cancels the stream, so large files are not downloaded.
+    for await (const chunk of response.body) {
+      chunks.push(chunk);
+      size += chunk.byteLength;
+      if (size >= maxBytes) break;
+    }
+  }
+  return Buffer.concat(chunks).subarray(0, maxBytes);
+}
+
+async function isExposed(url: string, matches: FileProbe["matches"], timeoutMs: number): Promise<boolean> {
+  try {
+    const response = await fetch(url, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { "user-agent": DEFAULT_USER_AGENT },
+    });
+    if (response.status !== 200) {
+      await response.body?.cancel();
+      return false;
+    }
+    return matches(await readBody(response, MAX_PROBE_BYTES));
+  } catch {
+    return false;
+  }
+}
+
+/** Follow http→https and apex↔www redirects, but never probe a different site. */
+function originToProbe(startUrl: URL, finalUrl: URL): string {
+  const sameSite =
+    finalUrl.hostname === startUrl.hostname || finalUrl.hostname === toggleWwwHostname(startUrl.hostname);
+  return sameSite ? finalUrl.origin : startUrl.origin;
+}
+
+export async function runPublicFilesCheck(
+  startUrl: string,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS
+): Promise<PublicFilesCheckResult> {
+  const start = new URL(startUrl);
+  const homepage = await fetch(start.origin, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { "user-agent": DEFAULT_USER_AGENT },
+  });
+  const origin = originToProbe(start, new URL(homepage.url));
+  const html = (await readBody(homepage, MAX_HOMEPAGE_BYTES)).toString("utf8");
+
+  const sourceMapPaths = [
+    ...new Set(extractSameOriginScripts(html, homepage.url, origin).map((url) => `${new URL(url).pathname}.map`)),
+  ].slice(0, MAX_SOURCE_MAP_PROBES);
+
+  const probes = [
+    ...FILE_PROBES,
+    ...sourceMapPaths.map((path) => ({ path, kind: "source-map" as const, matches: isSourceMap })),
+  ];
+
+  const found: typeof probes = [];
+  for (let index = 0; index < probes.length; index += PROBE_CONCURRENCY) {
+    const batch = probes.slice(index, index + PROBE_CONCURRENCY);
+    const results = await Promise.all(batch.map((probe) => isExposed(origin + probe.path, probe.matches, timeoutMs)));
+    found.push(...batch.filter((_, position) => results[position]));
+  }
+
+  const issues: CheckIssue[] = [];
+  const exposedMaps: string[] = [];
+  for (const { path, kind } of found) {
+    if (kind === "source-map") exposedMaps.push(path);
+    else issues.push(exposedFileIssue(path, kind));
+  }
+  if (exposedMaps.length > 0) issues.push(sourceMapsIssue(exposedMaps));
+
+  return { url: origin, exposed: found.map((probe) => probe.path), issues };
+}

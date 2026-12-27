@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.0] — 2026-12-27
+
+### Added
+
+- Secret patterns for Sanity, GitLab, npm, Slack, OpenAI, Anthropic, SendGrid, GitHub fine-grained tokens, restricted Stripe keys and database URLs with a password
+- `public-files` check: publicly readable `.env` files, Git metadata, backups and source maps
+- `vulnerable-versions` check: libraries and WordPress versions the site shows, looked up in public advisory databases
+- `security-headers` judges values: weak HSTS, CSP, clickjacking protection and Referrer-Policy, CORS that accepts any origin with credentials, and cookie attributes
+- Mixed content and fixed-version external scripts without an integrity hash
+
+### Changed
+
+- www / non-www findings are warnings instead of errors
+
+### Fixed
+
+- SPF and DMARC are looked up on the domain instead of its `www` host, and are no longer reported as missing when the DNS lookup fails
+- `set-cookie` values are no longer part of the `security-headers` result
+
 ## [1.4.2] — 2026-12-27
 
 ### Security
