@@ -130,7 +130,31 @@ function toAbsoluteImageUrl(value, pageUrl) {
         return null;
     }
 }
-function collectImageReference($, $img, pageUrl) {
+function firstImageReference(candidates, pageUrl) {
+    for (const candidate of candidates) {
+        const reference = imageReferenceFromValue(candidate, pageUrl);
+        if (reference)
+            return reference;
+    }
+    return null;
+}
+/** Image reference from the `source` elements of a `picture`. */
+function pictureReference($, $picture, pageUrl) {
+    const candidates = [];
+    // children() instead of find(): find() takes quadratic time in the number of
+    // child nodes, and `source` is only valid as a direct child of `picture`.
+    $picture.children("source").each((_, source) => {
+        const $source = $(source);
+        const sourceSrc = ($source.attr("src") ?? "").trim();
+        if (sourceSrc)
+            candidates.push(sourceSrc);
+        const sourceSrcset = ($source.attr("srcset") ?? "").trim();
+        if (sourceSrcset)
+            candidates.push(sourceSrcset);
+    });
+    return firstImageReference(candidates, pageUrl);
+}
+function collectImageReference($, $img, pageUrl, pictureReferences) {
     const candidates = [];
     const src = ($img.attr("src") ?? "").trim();
     if (src)
@@ -138,24 +162,19 @@ function collectImageReference($, $img, pageUrl) {
     const srcset = ($img.attr("srcset") ?? "").trim();
     if (srcset)
         candidates.push(srcset);
+    const ownReference = firstImageReference(candidates, pageUrl);
+    if (ownReference)
+        return ownReference;
     const $picture = $img.closest("picture");
-    if ($picture.length > 0) {
-        $picture.find("source").each((_, source) => {
-            const $source = $(source);
-            const sourceSrc = ($source.attr("src") ?? "").trim();
-            if (sourceSrc)
-                candidates.push(sourceSrc);
-            const sourceSrcset = ($source.attr("srcset") ?? "").trim();
-            if (sourceSrcset)
-                candidates.push(sourceSrcset);
-        });
+    const picture = $picture.get(0);
+    if (!picture)
+        return null;
+    let reference = pictureReferences.get(picture);
+    if (reference === undefined) {
+        reference = pictureReference($, $picture, pageUrl);
+        pictureReferences.set(picture, reference);
     }
-    for (const candidate of candidates) {
-        const reference = imageReferenceFromValue(candidate, pageUrl);
-        if (reference)
-            return reference;
-    }
-    return null;
+    return reference;
 }
 function imageIssueMessage(base, reference) {
     if (!reference)
@@ -174,12 +193,13 @@ function isGenericAlt(alt, src) {
 }
 export function extractImageIssues($, pageUrl) {
     const issues = [];
+    const pictureReferences = new Map();
     $("img").each((_, element) => {
         const $img = $(element);
         if (isDecorativeImage($img))
             return;
         const src = ($img.attr("src") ?? "").trim();
-        const reference = collectImageReference($, $img, pageUrl);
+        const reference = collectImageReference($, $img, pageUrl, pictureReferences);
         const hasAlt = $img.get(0)?.attribs && Object.prototype.hasOwnProperty.call($img.get(0).attribs, "alt");
         const alt = ($img.attr("alt") ?? "").trim();
         if (!hasAlt) {

@@ -1,0 +1,1 @@
+{"version":3,"file":"loadHtml.d.ts","sourceRoot":"","sources":["../../src/crawler/loadHtml.ts"],"names":[],"mappings":"AAAA,OAAO,KAAK,OAAO,MAAM,SAAS,CAAC;AAEnC,yFAAyF;AACzF,eAAO,MAAM,cAAc,MAAM,CAAC;AA4BlC;;;;GAIG;AACH,wBAAgB,QAAQ,CAAC,IAAI,EAAE,MAAM,GAAG;IAAE,CAAC,EAAE,OAAO,CAAC,UAAU,CAAC;IAAC,SAAS,EAAE,OAAO,CAAA;CAAE,CAIpF"}

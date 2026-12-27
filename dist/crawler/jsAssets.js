@@ -1,6 +1,6 @@
-import * as cheerio from "cheerio";
+import { loadHtml } from "./loadHtml.js";
 export function extractSameOriginScripts(html, baseUrl, origin) {
-    const $ = cheerio.load(html);
+    const { $ } = loadHtml(html);
     const urls = new Set();
     $("script[src]").each((_, element) => {
         const src = ($(element).attr("src") ?? "").trim();

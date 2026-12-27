@@ -1,6 +1,6 @@
-import * as cheerio from "cheerio";
+import { loadHtml } from "./loadHtml.js";
 function collectHtmlSignals(html, pageUrl) {
-    const $ = cheerio.load(html);
+    const { $ } = loadHtml(html);
     const scriptSrc = [];
     const inlineScripts = [];
     const linkHrefs = [];
