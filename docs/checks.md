@@ -86,7 +86,8 @@ assignments. Values are masked in reports and are never sent to the provider to 
 - Source maps of the scripts on the homepage (at most 20)
 
 A file is only reported when its content matches, so a site that answers every URL with a normal
-page is not flagged. File contents never end up in the report.
+page is not flagged. File contents never end up in the report. When a site blocks
+the scanner, the report says that the files could not be checked.
 
 ## Security (known vulnerable versions)
 

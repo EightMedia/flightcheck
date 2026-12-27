@@ -57,6 +57,9 @@ describe("detectLibraries", () => {
     ["/*!\n  * Bootstrap v4.3.0 (https://getbootstrap.com/)", "bootstrap", "4.3.0"],
     ["/*\n AngularJS v1.8.2\n", "angular", "1.8.2"],
     ['window.next={version:"15.1.2",appDir:!0}', "next", "15.1.2"],
+    // Pages Router: the version is a module constant next to the event emitter.
+    ['getElementById("__NEXT_DATA__");let G="15.1.2",X=(0,E.default)(),q=e=>[]', "next", "15.1.2"],
+    ['$="13.5.6",J=(0,A.default)(),x=()=>{};"__NEXT_DATA__"', "next", "13.5.6"],
     ['<meta name="generator" content="WordPress 6.4.1" />', "wordpress", "6.4.1"],
     ['<meta content="WordPress 6.4" name="generator">', "wordpress", "6.4"],
     ['<script src="https://code.jquery.com/jquery-3.4.1.min.js">', "jquery", "3.4.1"],
@@ -68,6 +71,10 @@ describe("detectLibraries", () => {
     ['<script src="https://unpkg.com/lodash@4.17.20/lodash.min.js">', "lodash", "4.17.20"],
   ])("reads the version from %s", (text, name, version) => {
     expect(detectLibraries(text)).toEqual([{ name, version }]);
+  });
+
+  it("does not mistake another module constant for the Next.js version", () => {
+    expect(detectLibraries('let G="15.1.2",X=(0,E.default)()')).toEqual([]);
   });
 
   it("does not guess when no exact version is shown", () => {

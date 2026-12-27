@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1] — 2026-12-27
+
+### Fixed
+
+- `public-files` reports that files could not be checked when the site blocks the scanner, instead of passing
+- `vulnerable-versions` recognizes Next.js on sites that use the Pages Router
+- A failed vulnerability lookup is now visible in the report
+
 ## [1.5.0] — 2026-12-27
 
 ### Added

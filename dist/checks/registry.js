@@ -277,8 +277,9 @@ export const CHECK_DEFINITIONS = {
                 context.outputs.publicFiles = data;
                 return {
                     id: "public-files",
-                    status: "success",
+                    status: data.unchecked.length > 0 ? "failure" : "success",
                     data,
+                    ...(data.unchecked.length > 0 ? { error: `${data.unchecked.length} path(s) could not be checked.` } : {}),
                     durationMs: Date.now() - startedAt,
                 };
             }

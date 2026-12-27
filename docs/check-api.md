@@ -17,7 +17,7 @@ For a plain-language list of what is audited, see [checks.md](./checks.md).
 | `robots-txt` | implemented | Report robots.txt presence, sitemap directives, and crawl blocks |
 | `sitemap` | implemented | Verify sitemap exists and exactly matches crawled URLs (same hostname and path; follows sitemap index files; runs after crawl; seeds crawl with sitemap URLs) |
 | `agent-ready` | implemented | AI agent discoverability: Content Signals, AI bot rules, llms.txt, Markdown negotiation, Link headers, well-known protocol cards |
-| `public-files` | implemented | Detect publicly readable `.env` files, Git metadata, backups and source maps (at most 31 requests; runs after crawl) |
+| `public-files` | implemented | Detect publicly readable `.env` files, Git metadata, backups and source maps (at most 32 requests; runs after crawl). Status `failure` means the site blocked or did not answer some requests; other results are kept |
 | `vulnerable-versions` | implemented | Look up library and WordPress versions found by the crawl in the npm advisory database and at WordPress.org. Status `failure` means a lookup failed; other results are kept |
 | `lighthouse` | planned | Lighthouse performance, accessibility, and best-practices audits |
 | `redirect` | implemented | Always-on pipeline check (not a `--checks` registry id): probes the start URL for HTTP redirects, validates the apex ↔ www alias (skipped on Vercel/Netlify platform preview hostnames), and drives redirect-only mode (`dns`, `analyze`) |

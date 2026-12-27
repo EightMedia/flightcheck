@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
+import { runCheck } from "./runner.js";
 import { runPublicFilesCheck, type PublicFilesCheckResult } from "./public-files.js";
 
 type Route = { body: string | Buffer; type?: string; status?: number; location?: string };
@@ -37,6 +38,44 @@ describe("runPublicFilesCheck", () => {
     const { result } = await check({});
     expect(result.issues).toEqual([]);
     expect(result.exposed).toEqual([]);
+    expect(result.unchecked).toEqual([]);
+  });
+
+  it.each([403, 429, 503])("reports that nothing could be checked when the site answers everything with %i", async (status) => {
+    const { result } = await check({}, { body: "Denied", status });
+    expect(result.unchecked).toContain("/.env");
+    expect(result.unchecked).toContain("/app.js.map");
+    expect(result.issues).toEqual([expect.objectContaining({ id: "public-files-not-checked", severity: "review" })]);
+  });
+
+  it("does not finish as a success when files could not be checked", async () => {
+    const server = createServer((_req, res) => {
+      res.statusCode = 403;
+      res.end("Denied");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const outcome = await runCheck("public-files", { startUrl: `http://127.0.0.1:${port}/` });
+    server.closeAllConnections();
+    server.close();
+    expect(outcome.status).toBe("failure");
+    expect(outcome.error).toContain("could not be checked");
+  });
+
+  it("reports source maps as unchecked when the homepage itself is blocked", async () => {
+    const { result } = await check({ "/": { body: "Denied", status: 403 } });
+    expect(result.unchecked).toEqual(["source maps"]);
+  });
+
+  it("treats a 403 on only the sensitive paths as protected", async () => {
+    const { result } = await check({ "/.env": { body: "Forbidden", status: 403 }, "/.git/HEAD": { body: "", status: 403 } });
+    expect(result.unchecked).toEqual([]);
+    expect(result.issues).toEqual([]);
+  });
+
+  it("still reports an exposed file when other paths are blocked", async () => {
+    const { result } = await check({ "/.env": { body: "A=1\n" } }, { body: "Denied", status: 403 });
+    expect(result.issues.map((entry) => entry.id)).toEqual(["exposed-env-file", "public-files-not-checked"]);
   });
 
   it.each<[string, string, Route]>([

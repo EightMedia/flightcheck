@@ -8,6 +8,8 @@ export type PublicFilesCheckResult = {
   url: string;
   /** Paths that are publicly readable. File contents are never stored. */
   exposed: string[];
+  /** What could not be checked, because the site blocked the request or did not answer. */
+  unchecked: string[];
   issues: CheckIssue[];
 };
 
@@ -23,7 +25,12 @@ type FileProbe = {
 const MAX_HOMEPAGE_BYTES = 1024 * 1024;
 const MAX_PROBE_BYTES = 64 * 1024;
 const MAX_SOURCE_MAP_PROBES = 20;
+/** Does not exist on any site; shows whether a denial is about the file or about every request. */
+const CONTROL_PATH = "/flightcheck-control-request.txt";
 const PROBE_CONCURRENCY = 5;
+
+/** "denied" is a 401 or 403: either the file is protected, or the site blocks the scanner. */
+type ProbeOutcome = "exposed" | "absent" | "denied" | "unanswered";
 
 const isHtml = (text: string): boolean => /^\s*</.test(text) && !/^\s*<\?php/i.test(text);
 
@@ -94,6 +101,17 @@ function sourceMapsIssue(paths: string[]): CheckIssue {
   );
 }
 
+function notCheckedIssue(unchecked: string[]): CheckIssue {
+  const examples = unchecked.slice(0, 3).map((path) => `\`${path}\``).join(", ");
+  const more = unchecked.length > 3 ? `, and ${unchecked.length - 3} more` : "";
+  return issue(
+    "public-files-not-checked",
+    "review",
+    `The site blocked the check for public files or did not answer: ${examples}${more}.`,
+    "Allow the scanner in the firewall and run the check again, or open these paths in a browser."
+  );
+}
+
 async function readBody(response: Response, maxBytes: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -108,7 +126,7 @@ async function readBody(response: Response, maxBytes: number): Promise<Buffer> {
   return Buffer.concat(chunks).subarray(0, maxBytes);
 }
 
-async function isExposed(url: string, matches: FileProbe["matches"], timeoutMs: number): Promise<boolean> {
+async function probeFile(url: string, matches: FileProbe["matches"], timeoutMs: number): Promise<ProbeOutcome> {
   try {
     const response = await fetch(url, {
       redirect: "manual",
@@ -117,11 +135,12 @@ async function isExposed(url: string, matches: FileProbe["matches"], timeoutMs: 
     });
     if (response.status !== 200) {
       await response.body?.cancel();
-      return false;
+      if (response.status === 401 || response.status === 403) return "denied";
+      return response.status === 429 || response.status >= 500 ? "unanswered" : "absent";
     }
-    return matches(await readBody(response, MAX_PROBE_BYTES));
+    return matches(await readBody(response, MAX_PROBE_BYTES)) ? "exposed" : "absent";
   } catch {
-    return false;
+    return "unanswered";
   }
 }
 
@@ -154,12 +173,24 @@ export async function runPublicFilesCheck(
     ...sourceMapPaths.map((path) => ({ path, kind: "source-map" as const, matches: isSourceMap })),
   ];
 
-  const found: typeof probes = [];
+  const outcomes: ProbeOutcome[] = [];
   for (let index = 0; index < probes.length; index += PROBE_CONCURRENCY) {
     const batch = probes.slice(index, index + PROBE_CONCURRENCY);
-    const results = await Promise.all(batch.map((probe) => isExposed(origin + probe.path, probe.matches, timeoutMs)));
-    found.push(...batch.filter((_, position) => results[position]));
+    outcomes.push(
+      ...(await Promise.all(batch.map((probe) => probeFile(origin + probe.path, probe.matches, timeoutMs))))
+    );
   }
+  const found = probes.filter((_, index) => outcomes[index] === "exposed");
+
+  // Sent last, because a firewall can start blocking during the probes.
+  const blocksEverything =
+    outcomes.includes("denied") &&
+    ["denied", "unanswered"].includes(await probeFile(origin + CONTROL_PATH, () => false, timeoutMs));
+  const unchecked = probes
+    .filter((_, index) => outcomes[index] === "unanswered" || (outcomes[index] === "denied" && blocksEverything))
+    .map((probe) => probe.path);
+  // Without the real homepage it is unknown which scripts, and so which source maps, there are.
+  if (!homepage.ok) unchecked.push("source maps");
 
   const issues: CheckIssue[] = [];
   const exposedMaps: string[] = [];
@@ -169,5 +200,7 @@ export async function runPublicFilesCheck(
   }
   if (exposedMaps.length > 0) issues.push(sourceMapsIssue(exposedMaps));
 
-  return { url: origin, exposed: found.map((probe) => probe.path), issues };
+  if (unchecked.length > 0) issues.push(notCheckedIssue(unchecked));
+
+  return { url: origin, exposed: found.map((probe) => probe.path), unchecked, issues };
 }

@@ -276,8 +276,9 @@ export const CHECK_DEFINITIONS: Record<CheckId, CheckDefinition> = {
         context.outputs.publicFiles = data;
         return {
           id: "public-files",
-          status: "success",
+          status: data.unchecked.length > 0 ? "failure" : "success",
           data,
+          ...(data.unchecked.length > 0 ? { error: `${data.unchecked.length} path(s) could not be checked.` } : {}),
           durationMs: Date.now() - startedAt,
         };
       } catch (error) {
