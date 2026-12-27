@@ -1,13 +1,15 @@
 import type { VerificationRecord } from "../crawler/schema.js";
 import type { AgentReadyCheckResult } from "./agent-ready.js";
 import type { DnsCheckResult } from "./dns.js";
+import type { PublicFilesCheckResult } from "./public-files.js";
 import type { RedirectCheckResult } from "./redirect.js";
 import type { RobotsTxtCheckResult } from "./robots-txt.js";
 import type { SecurityHeadersCheckResult } from "./security-headers.js";
 import type { SitemapCheckResult } from "./sitemap.js";
-export declare const CHECK_IDS: readonly ["crawl", "analyze", "lighthouse", "security-headers", "dns", "robots-txt", "sitemap", "agent-ready"];
+import type { VulnerableVersionsCheckResult } from "./vulnerable-versions.js";
+export declare const CHECK_IDS: readonly ["crawl", "analyze", "lighthouse", "security-headers", "dns", "robots-txt", "sitemap", "agent-ready", "public-files", "vulnerable-versions"];
 export type CheckId = (typeof CHECK_IDS)[number];
-export type ImplementedCheckId = "crawl" | "analyze" | "security-headers" | "dns" | "robots-txt" | "sitemap" | "agent-ready";
+export type ImplementedCheckId = "crawl" | "analyze" | "security-headers" | "dns" | "robots-txt" | "sitemap" | "agent-ready" | "public-files" | "vulnerable-versions";
 export type PlannedCheckId = Exclude<CheckId, ImplementedCheckId>;
 /** Default pipeline: all implemented checks (Tier 1 infra + crawl + analyze). */
 export declare const DEFAULT_CHECK_IDS: CheckId[];
@@ -42,6 +44,8 @@ export type CheckOutputs = {
     robotsTxt?: RobotsTxtCheckResult;
     sitemap?: SitemapCheckResult;
     agentReady?: AgentReadyCheckResult;
+    publicFiles?: PublicFilesCheckResult;
+    vulnerableVersions?: VulnerableVersionsCheckResult;
 };
 export type CheckDefinition<TData = unknown> = {
     id: CheckId;

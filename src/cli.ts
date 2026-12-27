@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     .option("--parallel", "Run independent checks in parallel", false)
     .option(
       "--checks <ids>",
-      "Comma-separated checks to run (crawl,analyze,lighthouse,security-headers,dns,robots-txt,sitemap,agent-ready)"
+      "Comma-separated checks to run (crawl,analyze,lighthouse,security-headers,dns,robots-txt,sitemap,agent-ready,public-files,vulnerable-versions)"
     )
     .option(
       "--max-pages <n>",

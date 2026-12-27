@@ -24,42 +24,42 @@ function flattenTxtRecords(records) {
 function findSpf(txtRecords) {
     return txtRecords.find((record) => record.toLowerCase().startsWith("v=spf1"));
 }
-function findDmarc(hostname, txtRecords) {
-    const fromRoot = txtRecords.find((record) => record.toUpperCase().includes("V=DMARC1"));
-    if (fromRoot)
-        return fromRoot;
-    return undefined;
+function findDmarc(txtRecords) {
+    return txtRecords.find((record) => record.toUpperCase().includes("V=DMARC1"));
 }
-async function resolveDmarc(hostname) {
+/** TXT records, or null when DNS gave no answer (timeout, refused), so nothing can be concluded. */
+async function lookupTxt(name) {
     try {
-        const records = await nodeDns.promises.resolveTxt(`_dmarc.${hostname}`);
-        const flat = flattenTxtRecords(records);
-        return flat.find((record) => record.toUpperCase().includes("V=DMARC1"));
+        return flattenTxtRecords(await nodeDns.promises.resolveTxt(name));
     }
-    catch {
-        return undefined;
+    catch (error) {
+        const code = error.code;
+        return code === "ENODATA" || code === "ENOTFOUND" ? [] : null;
     }
 }
 export async function analyzeDnsRecords(input) {
     const hostname = parseHostname(input);
     const issues = [];
-    const [a, aaaa, cname, mx, txt, ns] = await Promise.all([
+    // Mail is sent from the domain itself, so SPF and DMARC live there and not on its www host.
+    const mailDomain = hostname.replace(/^www\./i, "");
+    const [a, aaaa, cname, mx, txt, ns, mailTxt, dmarcTxt] = await Promise.all([
         resolveOptional(() => nodeDns.promises.resolve4(hostname), []),
         resolveOptional(() => nodeDns.promises.resolve6(hostname), []),
         resolveOptional(() => nodeDns.promises.resolveCname(hostname), []),
         resolveOptional(() => nodeDns.promises.resolveMx(hostname), []),
-        resolveOptional(() => nodeDns.promises.resolveTxt(hostname), []),
+        lookupTxt(hostname),
         resolveOptional(() => nodeDns.promises.resolveNs(hostname), []),
+        lookupTxt(mailDomain),
+        lookupTxt(`_dmarc.${mailDomain}`),
     ]);
-    const flatTxt = flattenTxtRecords(txt);
-    const spf = findSpf(flatTxt);
-    const dmarc = (await resolveDmarc(hostname)) ?? findDmarc(hostname, flatTxt);
+    const spf = findSpf(mailTxt ?? []);
+    const dmarc = findDmarc(dmarcTxt ?? []) ?? findDmarc(mailTxt ?? []);
     const skipMailAuthIssues = isPlatformPreviewHostname(hostname);
-    if (!skipMailAuthIssues && !spf) {
-        issues.push(issue("missing-spf", "warning", "No SPF TXT record found.", `Add a TXT record on ${hostname} starting with \`v=spf1\` that lists your mail senders.`));
+    if (!skipMailAuthIssues && mailTxt && !spf) {
+        issues.push(issue("missing-spf", "warning", "No SPF TXT record found.", `Add a TXT record on ${mailDomain} starting with \`v=spf1\` that lists your mail senders.`));
     }
-    if (!skipMailAuthIssues && !dmarc) {
-        issues.push(issue("missing-dmarc", "warning", "No DMARC TXT record found.", `Add a TXT record on \`_dmarc.${hostname}\` starting with \`v=DMARC1;\` (for example \`p=none; rua=mailto:dmarc@${hostname}\`).`));
+    if (!skipMailAuthIssues && dmarcTxt && !dmarc) {
+        issues.push(issue("missing-dmarc", "warning", "No DMARC TXT record found.", `Add a TXT record on \`_dmarc.${mailDomain}\` starting with \`v=DMARC1;\` (for example \`p=none; rua=mailto:dmarc@${mailDomain}\`).`));
     }
     return {
         hostname,
@@ -68,7 +68,7 @@ export async function analyzeDnsRecords(input) {
             aaaa,
             cname,
             mx,
-            txt: flatTxt,
+            txt: txt ?? [],
             ns,
         },
         mail: { spf, dmarc },

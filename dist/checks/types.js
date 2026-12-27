@@ -7,6 +7,8 @@ export const CHECK_IDS = [
     "robots-txt",
     "sitemap",
     "agent-ready",
+    "public-files",
+    "vulnerable-versions",
 ];
 /** Default pipeline: all implemented checks (Tier 1 infra + crawl + analyze). */
 export const DEFAULT_CHECK_IDS = [
@@ -16,5 +18,7 @@ export const DEFAULT_CHECK_IDS = [
     "robots-txt",
     "sitemap",
     "agent-ready",
+    "public-files",
+    "vulnerable-versions",
     "analyze",
 ];

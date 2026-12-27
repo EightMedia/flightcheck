@@ -8,7 +8,8 @@ export function planCheckWaves(requestedChecks) {
     if (independent.length > 0) {
         waves.push(independent);
     }
-    const afterCrawl = ["sitemap"].filter((id) => requested.has(id));
+    // public-files requests paths that some firewalls block visitors for, so it must not run during the crawl.
+    const afterCrawl = ["sitemap", "public-files", "vulnerable-versions"].filter((id) => requested.has(id));
     if (afterCrawl.length > 0) {
         waves.push(afterCrawl);
     }

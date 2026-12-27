@@ -2,9 +2,11 @@ import { runAgentReadyCheck } from "./agent-ready.js";
 import { runAnalyzeCheck } from "./analyze.js";
 import { runCrawlCheck } from "./crawl.js";
 import { runDnsCheck } from "./dns.js";
+import { runPublicFilesCheck } from "./public-files.js";
 import { runRobotsTxtCheck } from "./robots-txt.js";
 import { runSecurityHeadersCheck } from "./security-headers.js";
 import { runSitemapCheck } from "./sitemap.js";
+import { runVulnerableVersionsCheck } from "./vulnerable-versions.js";
 import { normalizeUrl } from "../crawler/urlUtils.js";
 import { CHECK_IDS, type CheckDefinition, type CheckExecutionResult, type CheckId, type CheckRunContext } from "./types.js";
 
@@ -71,6 +73,8 @@ export const CHECK_DEFINITIONS: Record<CheckId, CheckDefinition> = {
             robotsTxt: context.outputs.robotsTxt,
             sitemap: context.outputs.sitemap,
             agentReady: context.outputs.agentReady,
+            publicFiles: context.outputs.publicFiles,
+            vulnerableVersions: context.outputs.vulnerableVersions,
             ...context.options.analyze?.tier1,
           },
           redirectOnly,
@@ -257,6 +261,67 @@ export const CHECK_DEFINITIONS: Record<CheckId, CheckDefinition> = {
           durationMs: Date.now() - startedAt,
         };
       }
+    },
+  },
+  "public-files": {
+    id: "public-files",
+    name: "Public files",
+    description: "Detect publicly readable .env files, Git metadata, backups, and source maps.",
+    dependencies: [],
+    implemented: true,
+    run: async (context) => {
+      const startedAt = Date.now();
+      try {
+        const data = await runPublicFilesCheck(context.startUrl);
+        context.outputs.publicFiles = data;
+        return {
+          id: "public-files",
+          status: "success",
+          data,
+          durationMs: Date.now() - startedAt,
+        };
+      } catch (error) {
+        return {
+          id: "public-files",
+          status: "failure",
+          error: error instanceof Error ? error.message : String(error),
+          durationMs: Date.now() - startedAt,
+        };
+      }
+    },
+  },
+  "vulnerable-versions": {
+    id: "vulnerable-versions",
+    name: "Vulnerable versions",
+    description: "Look up library and WordPress versions that the site shows in public vulnerability databases.",
+    dependencies: ["crawl"],
+    implemented: true,
+    run: async (context) => {
+      const startedAt = Date.now();
+      const crawlOutput = context.outputs.crawl;
+      if (!crawlOutput) {
+        return {
+          id: "vulnerable-versions",
+          status: "skipped",
+          error: "Vulnerable versions check requires crawl output.",
+          durationMs: Date.now() - startedAt,
+        };
+      }
+
+      const libraries = new Map(
+        crawlOutput.records
+          .flatMap((record) => record.security?.libraries ?? [])
+          .map((library) => [`${library.name}@${library.version}`, library])
+      );
+      const data = await runVulnerableVersionsCheck([...libraries.values()]);
+      context.outputs.vulnerableVersions = data;
+      return {
+        id: "vulnerable-versions",
+        status: data.unchecked.length > 0 ? "failure" : "success",
+        data,
+        ...(data.unchecked.length > 0 ? { error: `Lookup failed for ${data.unchecked.join(", ")}.` } : {}),
+        durationMs: Date.now() - startedAt,
+      };
     },
   },
 };

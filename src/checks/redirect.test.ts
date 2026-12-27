@@ -210,7 +210,7 @@ describe("analyzeWwwAliasRedirect", () => {
     expect(issues).toContainEqual(
       expect.objectContaining({
         id: "redirect-www-alias-no-redirect",
-        severity: "error",
+        severity: "warning",
       })
     );
   });
@@ -227,7 +227,7 @@ describe("analyzeWwwAliasRedirect", () => {
     expect(issues).toContainEqual(
       expect.objectContaining({
         id: "redirect-www-alias-wrong-target",
-        severity: "error",
+        severity: "warning",
       })
     );
   });
@@ -244,7 +244,7 @@ describe("analyzeWwwAliasRedirect", () => {
     expect(issues).toContainEqual(
       expect.objectContaining({
         id: "redirect-www-alias-unreachable",
-        severity: "error",
+        severity: "warning",
       })
     );
   });
@@ -264,5 +264,22 @@ describe("analyzeWwwAliasRedirect", () => {
         severity: "warning",
       })
     );
+  });
+});
+
+describe("www alias severity", () => {
+  it("never reports a www/apex problem as an error, because it is DNS or hosting setup outside the site", () => {
+    const base = { url: "https://example.com/", status: 301, location: null, resolvedTarget: null, targetStatus: null };
+    const target = "https://www.example.com/";
+    const probes = [
+      { ...base, status: null },
+      { ...base, status: 200 },
+      base,
+      { ...base, location: "::" },
+      { ...base, location: "https://other.example.com/", resolvedTarget: "https://other.example.com/" },
+      { ...base, location: target, resolvedTarget: target, targetStatus: 500 },
+    ];
+    const severities = probes.map((probe) => analyzeWwwAliasRedirect(target, probe).map((entry) => entry.severity));
+    expect(severities).toEqual(probes.map(() => ["warning"]));
   });
 });

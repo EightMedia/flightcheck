@@ -1,3 +1,5 @@
+import type { DetectedLibrary } from "./pageResources.js";
+
 export type SecretSeverity = "critical" | "review";
 
 export type SecretFinding = {
@@ -79,6 +81,12 @@ export type VerificationRecord = {
   security: {
     secrets: SecretFinding[];
     scannedAssets: number;
+    /** http:// resources on an https page. */
+    mixedContent?: string[];
+    /** Fixed-version scripts from another origin without an integrity attribute. */
+    scriptsWithoutIntegrity?: string[];
+    /** Libraries that show their version in the page or its same-origin scripts. */
+    libraries?: DetectedLibrary[];
   };
   images?: {
     issues: CrawlIssue[];

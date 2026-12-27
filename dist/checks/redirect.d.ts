@@ -30,6 +30,7 @@ export declare function resolveCanonicalUrl(startUrl: string, probe: Pick<Redire
 export declare function shouldCheckWwwAlias(hostname: string): boolean;
 export declare const REDIRECT_ONLY_CHECK_IDS: CheckId[];
 export declare function analyzeRedirect(input: RedirectProbeInput): RedirectCheckResult;
+/** The www/apex alias is DNS and hosting setup that site owners often cannot change, so never more than a warning. */
 export declare function analyzeWwwAliasRedirect(canonicalUrl: string, probe: Pick<RedirectProbeInput, "url" | "status" | "location" | "resolvedTarget" | "targetStatus">): CheckIssue[];
 export declare function isDefaultCheckSet(requestedChecks: CheckId[]): boolean;
 export declare function resolveChecksForRedirect(requestedChecks: CheckId[], redirect: Pick<RedirectCheckResult, "redirectOnly">): CheckId[];

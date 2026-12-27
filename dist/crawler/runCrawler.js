@@ -9,6 +9,7 @@ import { extractSameOriginScripts } from "./jsAssets.js";
 import { loadRobotsPolicy } from "./robots.js";
 import { writeReportToFile } from "./reporter.js";
 import { scanText } from "./secrets.js";
+import { detectLibraries, findMixedContent, findScriptsWithoutIntegrity } from "./pageResources.js";
 import { createDiscoveryGate } from "./smartPageSelection.js";
 import { matchesExcludePattern, normalizeUrl, sleep } from "./urlUtils.js";
 const MAX_JS_ASSET_BYTES = 5_000_000; // 5 MB — skip larger bundles to bound memory
@@ -62,6 +63,7 @@ export async function runCrawler(options) {
     };
     const scanSecurity = async (html, pageUrl) => {
         const secrets = [...scanText(html, "html", revealSecrets)];
+        const libraries = detectLibraries(html);
         const scripts = extractSameOriginScripts(html, pageUrl, origin);
         let scannedAssets = 0;
         for (const scriptUrl of scripts) {
@@ -74,13 +76,20 @@ export async function runCrawler(options) {
                     failedAssets.add(scriptUrl);
                     continue;
                 }
-                assetFindings = scanText(js, scriptUrl, revealSecrets);
+                assetFindings = { secrets: scanText(js, scriptUrl, revealSecrets), libraries: detectLibraries(js) };
                 jsScanCache.set(scriptUrl, assetFindings);
             }
             scannedAssets += 1;
-            secrets.push(...assetFindings);
+            secrets.push(...assetFindings.secrets);
+            libraries.push(...assetFindings.libraries);
         }
-        return { secrets, scannedAssets };
+        return {
+            secrets,
+            scannedAssets,
+            mixedContent: findMixedContent(html, pageUrl),
+            scriptsWithoutIntegrity: findScriptsWithoutIntegrity(html, pageUrl),
+            libraries,
+        };
     };
     const robotsPolicy = respectRobotsTxt ? await loadRobotsPolicy(origin, timeoutMs) : null;
     // Per-run Crawlee storage so concurrent crawls do not share/purge each other,
