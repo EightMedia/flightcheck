@@ -1,8 +1,14 @@
 import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { extractSameOriginScripts } from "../crawler/jsAssets.js";
+import { detectStackFromHeaders } from "../crawler/stackDetect.js";
 import { issue } from "./issues.js";
 import { toggleWwwHostname } from "./redirect.js";
 import { allowScannerHint } from "./siteAccess.js";
+/**
+ * These hosts serve the build output and not the project folder, so sensitive files are very unlikely there.
+ * Vercel also blocks visitors that request them.
+ */
+const BUILD_OUTPUT_HOSTS = new Set(["Vercel", "Netlify"]);
 const MAX_HOMEPAGE_BYTES = 1024 * 1024;
 const MAX_PROBE_BYTES = 64 * 1024;
 /** A sample is enough: a build usually publishes source maps for all scripts or for none. */
@@ -95,7 +101,7 @@ function originToProbe(startUrl, finalUrl) {
     const sameSite = finalUrl.hostname === startUrl.hostname || finalUrl.hostname === toggleWwwHostname(startUrl.hostname);
     return sameSite ? finalUrl.origin : startUrl.origin;
 }
-export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export async function runPublicFilesCheck(startUrl, { checkSensitiveFiles = false } = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const start = new URL(startUrl);
     const homepage = await fetch(start.origin, {
         redirect: "follow",
@@ -107,11 +113,16 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
     const sourceMapPaths = [
         ...new Set(extractSameOriginScripts(html, homepage.url, origin).map((url) => `${new URL(url).pathname}.map`)),
     ].slice(0, MAX_SOURCE_MAP_PROBES);
+    const sensitiveProbes = [
+        ...FILE_PROBES,
+        ...(/\/wp-(?:content|includes)\//.test(html) ? [WORDPRESS_PROBE] : []),
+    ];
+    const host = detectStackFromHeaders(Object.fromEntries(homepage.headers)).find(({ name }) => BUILD_OUTPUT_HOSTS.has(name))?.name;
+    const skipped = host && !checkSensitiveFiles ? { host, paths: sensitiveProbes.map((probe) => probe.path) } : undefined;
     const probes = [
         ...sourceMapPaths.map((path) => ({ path, kind: "source-map", matches: isSourceMap })),
         // Last, because firewalls start blocking after requests for sensitive paths.
-        ...FILE_PROBES,
-        ...(/\/wp-(?:content|includes)\//.test(html) ? [WORDPRESS_PROBE] : []),
+        ...(skipped ? [] : sensitiveProbes),
     ];
     const outcomes = [];
     let blocked = false;
@@ -142,5 +153,5 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
         issues.push(sourceMapsIssue(exposedMaps));
     if (unchecked.length > 0)
         issues.push(notCheckedIssue(origin, unchecked));
-    return { url: origin, exposed: found.map((probe) => probe.path), unchecked, issues };
+    return { url: origin, exposed: found.map((probe) => probe.path), unchecked, ...(skipped ? { skipped } : {}), issues };
 }

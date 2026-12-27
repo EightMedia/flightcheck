@@ -89,6 +89,10 @@ A file is only reported when its content matches, so a site that answers every U
 page is not flagged. File contents never end up in the report. When a site blocks
 the scanner, the report says that the files could not be checked.
 
+On Vercel and Netlify, recognized by their response headers, only source maps are checked. These hosts
+serve the build output and not the project folder, so the other files are very unlikely to be online.
+The report says so. Use `--check-sensitive-files` to check them anyway.
+
 Some firewalls block a visitor that requests these paths, so this check runs last. The scanner
 identifies itself on every request as `flightcheck/<version> (+https://github.com/EightMedia/flightcheck)`.
 To let it through on Vercel (Pro or Enterprise), run

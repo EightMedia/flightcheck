@@ -15,6 +15,7 @@
 
 ### Added
 
+- `--check-sensitive-files`: request `.env`, `.git` and backup files on Vercel and Netlify too. By default they are skipped there, because these hosts only serve build output and Vercel blocks the scanner for it
 - `sitemap-broken-url`: sitemap URLs that answer 404 or 410
 - `multiple-dmarc` and `multiple-spf`: more than one record, which makes receivers ignore them
 - The finding for a blocked site explains how to let the scanner through on Vercel

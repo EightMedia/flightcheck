@@ -1,16 +1,20 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runCheck } from "./runner.js";
-import { runPublicFilesCheck, type PublicFilesCheckResult } from "./public-files.js";
+import { runCheck, runChecks } from "./runner.js";
+import { runPublicFilesCheck, type PublicFilesCheckOptions, type PublicFilesCheckResult } from "./public-files.js";
 
-type Route = { body: string | Buffer; type?: string; status?: number; location?: string };
+type Route = { body: string | Buffer; type?: string; status?: number; location?: string; headers?: Record<string, string> };
 
 const HOMEPAGE = '<html><script src="/app.js"></script><script src="/vendor.js?v=2"></script></html>';
 
 async function check(
   routes: Record<string, Route>,
-  fallback: Route | ((path: string) => Route) = { body: "Not found", status: 404 }
+  fallback: Route | ((path: string) => Route) = { body: "Not found", status: 404 },
+  options?: PublicFilesCheckOptions
 ): Promise<{ result: PublicFilesCheckResult; requests: string[] }> {
   const requests: string[] = [];
   const all: Record<string, Route> = { "/": { body: HOMEPAGE, type: "text/html" }, ...routes };
@@ -20,13 +24,14 @@ async function check(
     const route = all[path] ?? (typeof fallback === "function" ? fallback(path) : fallback);
     res.statusCode = route.status ?? 200;
     res.setHeader("content-type", route.type ?? "application/octet-stream");
+    for (const [name, value] of Object.entries(route.headers ?? {})) res.setHeader(name, value);
     if (route.location) res.setHeader("location", route.location);
     res.end(route.body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
     const { port } = server.address() as AddressInfo;
-    return { result: await runPublicFilesCheck(`http://127.0.0.1:${port}/nl`), requests };
+    return { result: await runPublicFilesCheck(`http://127.0.0.1:${port}/nl`, options), requests };
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
@@ -166,5 +171,72 @@ describe("runPublicFilesCheck", () => {
   it("explains how to let the scanner through on Vercel", async () => {
     const { result } = await check({}, { body: "Denied", status: 403 });
     expect(result.issues[0].fix).toContain("vercel firewall system-bypass add");
+  });
+});
+
+describe("hosts that only serve build output", () => {
+  const MAP = { body: '{"version":3,"sources":["src/app.ts"],"mappings":"AAAA"}', type: "application/json" };
+  const homepage = (headers: Record<string, string>): Route => ({ body: HOMEPAGE, type: "text/html", headers });
+
+  it.each([
+    ["Vercel", { "x-vercel-id": "fra1::abc" }],
+    ["Netlify", { server: "Netlify" }],
+    ["Netlify", { "x-nf-request-id": "01ABC" }],
+  ])("requests only source maps on %s", async (host, headers) => {
+    const { result, requests } = await check({ "/": homepage(headers), "/.env": { body: "A=1\n" }, "/app.js.map": MAP });
+    expect(requests).toEqual(["/", "/app.js.map", "/vendor.js.map"]);
+    expect(result.skipped).toMatchObject({ host });
+    expect(result.skipped?.paths).toContain("/.env");
+    expect(result.unchecked).toEqual([]);
+    expect(result.issues.map((entry) => entry.id)).toEqual(["exposed-source-maps"]);
+  });
+
+  it("requests sensitive paths on Vercel when asked to", async () => {
+    const { result } = await check(
+      { "/": homepage({ "x-vercel-id": "fra1::abc" }), "/.env": { body: "A=1\n" } },
+      undefined,
+      { checkSensitiveFiles: true }
+    );
+    expect(result.exposed).toEqual(["/.env"]);
+    expect(result.skipped).toBeUndefined();
+  });
+
+  it("requests sensitive paths on other hosts", async () => {
+    const { result } = await check({ "/": homepage({ server: "nginx" }), "/.env": { body: "A=1\n" } });
+    expect(result.exposed).toEqual(["/.env"]);
+    expect(result.skipped).toBeUndefined();
+  });
+
+  it.each([
+    [undefined, true],
+    [{ checkSensitiveFiles: true }, false],
+  ])("explains the skipped files in the report with options %o: %s", async (publicFiles, explained) => {
+    const server = createServer((req, res) => {
+      res.setHeader("x-vercel-id", "fra1::abc");
+      res.setHeader("content-type", "text/html");
+      res.statusCode = req.url === "/" ? 200 : 404;
+      res.end("<h1>Home</h1>");
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const dir = mkdtempSync(join(tmpdir(), "flightcheck-host-"));
+    try {
+      const startUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const { results, outputs } = await runChecks({
+        startUrl,
+        checks: ["crawl", "public-files", "analyze"],
+        crawl: { startUrl, outputPath: join(dir, "raw.json"), delayMs: 0, quiet: true },
+        analyze: { reportPath: join(dir, "report.md"), reportJsonPath: join(dir, "report.json") },
+        publicFiles,
+      });
+      expect(results.find((entry) => entry.id === "public-files")?.status).toBe("success");
+      const { markdown, report } = outputs.analyze!;
+      expect(Boolean(report.analysis.skippedFiles)).toBe(explained);
+      expect(markdown.includes("Not checked on Vercel")).toBe(explained);
+      expect(markdown.includes("--check-sensitive-files")).toBe(explained);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

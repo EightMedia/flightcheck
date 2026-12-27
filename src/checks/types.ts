@@ -113,6 +113,7 @@ export type RunChecksOptions = {
   crawl?: import("./crawl.js").CrawlCheckOptions;
   analyze?: import("./analyze.js").AnalyzeCheckOptions;
   sitemap?: import("./sitemap.js").SitemapCheckOptions;
+  publicFiles?: import("./public-files.js").PublicFilesCheckOptions;
 };
 
 export type RunChecksResult = {

@@ -278,7 +278,7 @@ export const CHECK_DEFINITIONS = {
         run: async (context) => {
             const startedAt = Date.now();
             try {
-                const data = await runPublicFilesCheck(context.startUrl);
+                const data = await runPublicFilesCheck(context.startUrl, context.options.publicFiles);
                 context.outputs.publicFiles = data;
                 return {
                     id: "public-files",

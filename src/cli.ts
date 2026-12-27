@@ -59,6 +59,7 @@ async function main(): Promise<void> {
     }, [])
     .option("--only <groups>", "Run only these check groups (comma-separated): meta,icons,social,tracking,stack,security,images,a11y-static")
     .option("--skip <groups>", "Skip these check groups (comma-separated)")
+    .option("--check-sensitive-files", "Also request .env, .git and backup files on Vercel and Netlify (Vercel can block the scanner afterwards)", false)
     .option("--reveal-secrets", "Show full secret values instead of masked ones", false)
     .action(async (startUrl: string, opts) => {
       if (!isHttpUrl(startUrl)) {
@@ -98,6 +99,7 @@ async function main(): Promise<void> {
           revealSecrets: opts.revealSecrets as boolean,
           quiet: opts.quiet as boolean,
         },
+        publicFiles: { checkSensitiveFiles: Boolean(opts.checkSensitiveFiles) },
         analyze: {
           reportPath: reportPath ?? defaultPaths.reportMd,
           reportJsonPath: defaultPaths.reportJson,
