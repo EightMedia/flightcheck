@@ -9,8 +9,11 @@
 - Redirects: a target or alternate host that denies the scanner is `redirect-target-not-checked` or `redirect-www-alias-not-checked` (`review`) instead of unreachable.
 - `sitemap`: new finding `sitemap-broken-url` (`error`) for URLs that answer 404 or 410. Dead links are no longer reported as missing from the sitemap. When the crawl stops at `--max-pages`, URLs that were not crawled no longer count.
 - `dns`: new warnings `multiple-dmarc` and `multiple-spf`. Receivers ignore the policy when there is more than one record.
-- `public-files`: source maps are requested before the sensitive paths, because firewalls start blocking after those.
+- `public-files`: runs on its own after all other site checks, because some firewalls block visitors that request these paths. It sends at most 19 requests instead of 32 (5 source maps, and the WordPress backup only on WordPress sites) and stops as soon as the site blocks everything.
+- User agent: every request identifies itself as `flightcheck/<version> (+https://github.com/EightMedia/flightcheck)`. Page requests used the default client of Crawlee, which imitates a random browser. `@crawlee/http-client`, already installed through `crawlee`, is now a direct dependency for this.
+- `site-not-checked` and `public-files-not-checked` explain how to let the scanner through on Vercel.
 
 ## Upgrade notes
 
+- `robots.txt` rules and firewall rules for `h1-crawler` must now name `flightcheck`.
 - `flightcheck --json-only` on a site that blocks the scanner now ends with an error, because there is no crawl to write.

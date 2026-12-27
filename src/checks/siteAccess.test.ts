@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { analyzeRedirect, analyzeWwwAliasRedirect } from "./redirect.js";
 import { runChecks } from "./runner.js";
+import { siteAccessIssue } from "./siteAccess.js";
 import type { RunChecksResult } from "./types.js";
 
 const PAGE = '<!doctype html><html lang="en"><head><title>Home</title></head><body><main><h1>Home</h1></main></body></html>';
@@ -123,5 +124,21 @@ describe("redirect targets that block the scanner", () => {
       targetStatus: null,
     });
     expect(issues).toEqual([expect.objectContaining({ id: "redirect-www-alias-not-checked", severity: "review" })]);
+  });
+});
+
+describe("siteAccessIssue", () => {
+  const issueFor = (status: number | null) =>
+    siteAccessIssue({ url: "https://www.example.com/", status, unchecked: ["crawl"] });
+
+  it("explains how to let the scanner through on Vercel when the site blocks it", () => {
+    const { fix } = issueFor(403);
+    expect(fix).toContain("`vercel firewall system-bypass add <your IP> --domain www.example.com`");
+    expect(fix).toContain("Pro or Enterprise");
+    expect(fix).toContain("https://vercel.com/docs/cli/firewall");
+  });
+
+  it.each([null, 503])("does not mention a firewall when the status is %s", (status) => {
+    expect(issueFor(status).fix).not.toContain("firewall");
   });
 });

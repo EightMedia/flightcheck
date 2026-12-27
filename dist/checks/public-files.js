@@ -2,12 +2,15 @@ import { DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { extractSameOriginScripts } from "../crawler/jsAssets.js";
 import { issue } from "./issues.js";
 import { toggleWwwHostname } from "./redirect.js";
+import { allowScannerHint } from "./siteAccess.js";
 const MAX_HOMEPAGE_BYTES = 1024 * 1024;
 const MAX_PROBE_BYTES = 64 * 1024;
-const MAX_SOURCE_MAP_PROBES = 20;
+/** A sample is enough: a build usually publishes source maps for all scripts or for none. */
+const MAX_SOURCE_MAP_PROBES = 5;
 /** Does not exist on any site; shows whether a denial is about the file or about every request. */
 const CONTROL_PATH = "/flightcheck-control-request.txt";
 const PROBE_CONCURRENCY = 5;
+const isRefused = (outcome) => outcome === "denied" || outcome === "unanswered";
 const isHtml = (text) => /^\s*</.test(text) && !/^\s*<\?php/i.test(text);
 const textMatch = (pattern) => (body) => {
     const text = body.toString("utf8");
@@ -29,8 +32,12 @@ const FILE_PROBES = [
     { path: "/database.sql", kind: "backup", matches: isSqlDump },
     { path: "/backup.zip", kind: "backup", matches: isZip },
     { path: "/backup.tar.gz", kind: "backup", matches: isGzip },
-    { path: "/wp-config.php.bak", kind: "backup", matches: textMatch(/\bDB_(?:NAME|USER|PASSWORD)\b/) },
 ];
+const WORDPRESS_PROBE = {
+    path: "/wp-config.php.bak",
+    kind: "backup",
+    matches: textMatch(/\bDB_(?:NAME|USER|PASSWORD)\b/),
+};
 function exposedFileIssue(path, kind) {
     switch (kind) {
         case "env":
@@ -45,10 +52,10 @@ function sourceMapsIssue(paths) {
     const examples = paths.slice(0, 3).map((path) => `\`${path}\``).join(", ");
     return issue("exposed-source-maps", "warning", `${paths.length} source map(s) are publicly readable and can reveal the original source code, e.g. ${examples}.`, "Turn off production source maps, or upload them to your error tracker and delete them before deploying. Ignore this if the source code is public.");
 }
-function notCheckedIssue(unchecked) {
+function notCheckedIssue(origin, unchecked) {
     const examples = unchecked.slice(0, 3).map((path) => `\`${path}\``).join(", ");
     const more = unchecked.length > 3 ? `, and ${unchecked.length - 3} more` : "";
-    return issue("public-files-not-checked", "review", `The site blocked the check for public files or did not answer: ${examples}${more}.`, "Allow the scanner in the firewall and run the check again, or open these paths in a browser.");
+    return issue("public-files-not-checked", "review", `The site blocked the check for public files or did not answer: ${examples}${more}.`, `Allow the scanner in the firewall and run the check again, or open these paths in a browser. ${allowScannerHint(origin)}`);
 }
 async function readBody(response, maxBytes) {
     const chunks = [];
@@ -104,18 +111,21 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
         ...sourceMapPaths.map((path) => ({ path, kind: "source-map", matches: isSourceMap })),
         // Last, because firewalls start blocking after requests for sensitive paths.
         ...FILE_PROBES,
+        ...(/\/wp-(?:content|includes)\//.test(html) ? [WORDPRESS_PROBE] : []),
     ];
     const outcomes = [];
-    for (let index = 0; index < probes.length; index += PROBE_CONCURRENCY) {
+    let blocked = false;
+    for (let index = 0; index < probes.length && !blocked; index += PROBE_CONCURRENCY) {
         const batch = probes.slice(index, index + PROBE_CONCURRENCY);
-        outcomes.push(...(await Promise.all(batch.map((probe) => probeFile(origin + probe.path, probe.matches, timeoutMs)))));
+        const answers = await Promise.all(batch.map((probe) => probeFile(origin + probe.path, probe.matches, timeoutMs)));
+        // More requests can only prolong a block, so stop as soon as the site refuses an innocent path too.
+        blocked = answers.some(isRefused) && isRefused(await probeFile(origin + CONTROL_PATH, () => false, timeoutMs));
+        outcomes.push(...answers.map((answer) => (blocked && answer === "denied" ? "unanswered" : answer)));
     }
     const found = probes.filter((_, index) => outcomes[index] === "exposed");
-    // Sent last, because a firewall can start blocking during the probes.
-    const blocksEverything = outcomes.includes("denied") &&
-        ["denied", "unanswered"].includes(await probeFile(origin + CONTROL_PATH, () => false, timeoutMs));
+    // Probes after a block have no outcome at all.
     const unchecked = probes
-        .filter((_, index) => outcomes[index] === "unanswered" || (outcomes[index] === "denied" && blocksEverything))
+        .filter((_, index) => (outcomes[index] ?? "unanswered") === "unanswered")
         .map((probe) => probe.path);
     // Without the real homepage it is unknown which scripts, and so which source maps, there are.
     if (!homepage.ok)
@@ -131,6 +141,6 @@ export async function runPublicFilesCheck(startUrl, timeoutMs = DEFAULT_TIMEOUT_
     if (exposedMaps.length > 0)
         issues.push(sourceMapsIssue(exposedMaps));
     if (unchecked.length > 0)
-        issues.push(notCheckedIssue(unchecked));
+        issues.push(notCheckedIssue(origin, unchecked));
     return { url: origin, exposed: found.map((probe) => probe.path), unchecked, issues };
 }

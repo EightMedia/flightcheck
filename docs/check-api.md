@@ -17,7 +17,7 @@ For a plain-language list of what is audited, see [checks.md](./checks.md).
 | `robots-txt` | implemented | Report robots.txt presence, sitemap directives, and crawl blocks |
 | `sitemap` | implemented | Verify sitemap exists and exactly matches crawled URLs (same hostname and path; follows sitemap index files; reports URLs that answer 404 or 410; ignores URLs beyond the page limit; runs after crawl; seeds crawl with sitemap URLs) |
 | `agent-ready` | implemented | AI agent discoverability: Content Signals, AI bot rules, llms.txt, Markdown negotiation, Link headers, well-known protocol cards |
-| `public-files` | implemented | Detect publicly readable `.env` files, Git metadata, backups and source maps (at most 32 requests; runs after crawl). Status `failure` means the site blocked or did not answer some requests; other results are kept |
+| `public-files` | implemented | Detect publicly readable `.env` files, Git metadata, backups and source maps (at most 19 requests; runs after all other site checks and stops when the site starts blocking). Status `failure` means the site blocked or did not answer some requests; other results are kept |
 | `vulnerable-versions` | implemented | Look up library and WordPress versions found by the crawl in the npm advisory database and at WordPress.org. Status `failure` means a lookup failed; other results are kept |
 | `lighthouse` | planned | Lighthouse performance, accessibility, and best-practices audits |
 | `redirect` | implemented | Always-on pipeline check (not a `--checks` registry id): probes the start URL for HTTP redirects, validates the apex ↔ www alias (skipped on Vercel/Netlify platform preview hostnames), and drives redirect-only mode (`dns`, `analyze`) |
@@ -93,8 +93,9 @@ import {
 Wave planning:
 
 - Wave 1 (parallel-capable): `crawl`, `lighthouse`, `security-headers`, `dns`, `robots-txt`, `agent-ready`
-- Wave 2 (after crawl): `sitemap`, `public-files`, `vulnerable-versions`
-- Wave 3: `analyze` (uses crawl output when available)
+- Wave 2 (after crawl): `sitemap`, `vulnerable-versions`
+- Wave 3: `public-files` (on its own, because some firewalls block visitors that request these paths)
+- Wave 4: `analyze` (uses crawl output when available)
 
 ## CLI
 

@@ -10,14 +10,14 @@ const HOMEPAGE = '<html><script src="/app.js"></script><script src="/vendor.js?v
 
 async function check(
   routes: Record<string, Route>,
-  fallback: Route = { body: "Not found", status: 404 }
+  fallback: Route | ((path: string) => Route) = { body: "Not found", status: 404 }
 ): Promise<{ result: PublicFilesCheckResult; requests: string[] }> {
   const requests: string[] = [];
   const all: Record<string, Route> = { "/": { body: HOMEPAGE, type: "text/html" }, ...routes };
   const server = createServer((req, res) => {
     const path = req.url ?? "/";
     requests.push(path);
-    const route = all[path] ?? fallback;
+    const route = all[path] ?? (typeof fallback === "function" ? fallback(path) : fallback);
     res.statusCode = route.status ?? 200;
     res.setHeader("content-type", route.type ?? "application/octet-stream");
     if (route.location) res.setHeader("location", route.location);
@@ -86,7 +86,6 @@ describe("runPublicFilesCheck", () => {
     ["/backup.sql", "exposed-backup-file", { body: "-- MySQL dump 10.13\nCREATE TABLE `users` (id int);" }],
     ["/backup.zip", "exposed-backup-file", { body: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]) }],
     ["/backup.tar.gz", "exposed-backup-file", { body: Buffer.from([0x1f, 0x8b, 0x08, 0x00]) }],
-    ["/wp-config.php.bak", "exposed-backup-file", { body: "<?php define('DB_NAME', 'acme');" }],
   ])("reports %s as critical %s", async (path, id, route) => {
     const { result } = await check({ [path]: route });
     expect(result.exposed).toEqual([path]);
@@ -134,7 +133,38 @@ describe("runPublicFilesCheck", () => {
   it("caps the number of requests on a page with many scripts", async () => {
     const body = Array.from({ length: 200 }, (_, index) => `<script src="/chunk-${index}.js"></script>`).join("");
     const { requests } = await check({ "/": { body, type: "text/html" } });
-    expect(requests.filter((path) => path.endsWith(".js.map"))).toHaveLength(20);
-    expect(requests.length).toBeLessThanOrEqual(35);
+    expect(requests.filter((path) => path.endsWith(".js.map"))).toHaveLength(5);
+    expect(requests.length).toBeLessThanOrEqual(15);
+  });
+
+  it("only looks for a WordPress backup on a WordPress site", async () => {
+    const plain = await check({});
+    expect(plain.requests).not.toContain("/wp-config.php.bak");
+    const { result } = await check({
+      "/": { body: '<html><link href="/wp-content/themes/acme/style.css"></html>', type: "text/html" },
+      "/wp-config.php.bak": { body: "<?php define('DB_NAME', 'acme');" },
+    });
+    expect(result.exposed).toEqual(["/wp-config.php.bak"]);
+  });
+
+  it("stops sending requests once the site blocks everything", async () => {
+    const { result, requests } = await check({}, { body: "Denied", status: 403 });
+    expect(requests).toEqual(["/", "/app.js.map", "/vendor.js.map", "/.env", "/.env.local", "/.env.production", "/flightcheck-control-request.txt"]);
+    expect(result.unchecked).toContain("/backup.zip");
+  });
+
+  it("keeps a protected path apart from a block that starts later", async () => {
+    let blocked = false;
+    const { result } = await check({ "/.env": { body: "Forbidden", status: 403 } }, (path) => {
+      blocked ||= path === "/dump.sql";
+      return blocked ? { body: "Denied", status: 403 } : { body: "Not found", status: 404 };
+    });
+    expect(result.unchecked).not.toContain("/.env");
+    expect(result.unchecked).toContain("/backup.zip");
+  });
+
+  it("explains how to let the scanner through on Vercel", async () => {
+    const { result } = await check({}, { body: "Denied", status: 403 });
+    expect(result.issues[0].fix).toContain("vercel firewall system-bypass add");
   });
 });

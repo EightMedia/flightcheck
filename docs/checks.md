@@ -82,12 +82,17 @@ assignments. Values are masked in reports and are never sent to the provider to 
 
 - Environment files (`.env`, `.env.local`, `.env.production`)
 - Git metadata (`.git/HEAD`)
-- Common backup files (SQL dumps, `backup.zip`, `backup.tar.gz`, `wp-config.php.bak`)
-- Source maps of the scripts on the homepage (at most 20)
+- Common backup files (SQL dumps, `backup.zip`, `backup.tar.gz`, and `wp-config.php.bak` on WordPress sites)
+- Source maps of the first 5 scripts on the homepage
 
 A file is only reported when its content matches, so a site that answers every URL with a normal
 page is not flagged. File contents never end up in the report. When a site blocks
 the scanner, the report says that the files could not be checked.
+
+Some firewalls block a visitor that requests these paths, so this check runs last. The scanner
+identifies itself on every request as `flightcheck/<version> (+https://github.com/EightMedia/flightcheck)`.
+To let it through on Vercel (Pro or Enterprise), run
+[`vercel firewall system-bypass add <your IP> --domain <domain>`](https://vercel.com/docs/cli/firewall).
 
 ## Security (known vulnerable versions)
 

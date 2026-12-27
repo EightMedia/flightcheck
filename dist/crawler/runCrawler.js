@@ -3,6 +3,7 @@ import pino from "pino";
 import { DEFAULT_BURST_DELAY_MS, DEFAULT_CONCURRENCY, DEFAULT_DELAY_MS, DEFAULT_MAX_PAGES, DEFAULT_TIMEOUT_MS, DEFAULT_USER_AGENT, } from "./defaults.js";
 import { CHECK_GROUPS } from "./checkGroups.js";
 import { cleanupRunStorageDir, createRunStoragePath } from "./crawleeStorage.js";
+import { IdentifiedHttpClient } from "./httpClient.js";
 import { extractInternalLinks, extractVerificationRecord } from "./extractors.js";
 import { detectStackFromHtml } from "./stack.js";
 import { extractSameOriginScripts } from "./jsAssets.js";
@@ -138,6 +139,7 @@ export async function runCrawler(options) {
             requestManager: requestQueue,
             storageBackend,
             configuration,
+            httpClient: new IdentifiedHttpClient(),
             maxRequestsPerCrawl: maxPages,
             maxConcurrency: concurrency,
             // +60 s headroom when security scanning is active: the handler does sequential JS fetches

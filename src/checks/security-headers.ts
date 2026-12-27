@@ -1,3 +1,4 @@
+import { DEFAULT_USER_AGENT } from "../crawler/defaults.js";
 import { issue, type CheckIssue } from "./issues.js";
 
 export type AnalyzeSecurityHeadersOptions = {
@@ -341,7 +342,7 @@ async function probeCors(url: string): Promise<AnalyzeSecurityHeadersOptions["co
     const response = await fetch(url, {
       redirect: "follow",
       signal: AbortSignal.timeout(CORS_PROBE_TIMEOUT_MS),
-      headers: { origin: CORS_PROBE_ORIGIN },
+      headers: { origin: CORS_PROBE_ORIGIN, "user-agent": DEFAULT_USER_AGENT },
     });
     await response.body?.cancel();
     return { origin: CORS_PROBE_ORIGIN, headers: response.headers };
@@ -352,7 +353,10 @@ async function probeCors(url: string): Promise<AnalyzeSecurityHeadersOptions["co
 
 export async function runSecurityHeadersCheck(startUrl: string): Promise<SecurityHeadersCheckResult> {
   const url = new URL(startUrl);
-  const response = await fetch(url.origin, { redirect: "follow" });
+  const response = await fetch(url.origin, {
+    redirect: "follow",
+    headers: { "user-agent": DEFAULT_USER_AGENT },
+  });
   const headers: Record<string, string> = {};
   response.headers.forEach((value, key) => {
     // Cookie values can be session tokens, so they stay out of the result.

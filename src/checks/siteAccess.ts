@@ -44,6 +44,11 @@ export async function probeStatus(url: string, timeoutMs: number = DEFAULT_TIMEO
   }
 }
 
+/** How the owner of a site can let the scanner through its firewall. */
+export function allowScannerHint(url: string): string {
+  return `On Vercel, \`vercel firewall system-bypass add <your IP> --domain ${new URL(url).hostname}\` works immediately (Pro or Enterprise, see https://vercel.com/docs/cli/firewall).`;
+}
+
 export function siteAccessIssue({ url, status, unchecked }: SiteAccessResult): CheckIssue {
   const reason = status === null ? "did not answer" : `answered with status ${status}`;
   return issue(
@@ -51,7 +56,7 @@ export function siteAccessIssue({ url, status, unchecked }: SiteAccessResult): C
     "error",
     `${url} ${reason}, so these checks could not be done: ${unchecked.join(", ")}.`,
     isAccessDenied(status)
-      ? "Wait until the block is lifted or allow the scanner in the firewall, then run the scan again. A higher --delay-ms makes a block less likely."
+      ? `Wait until the block is lifted or allow the scanner in the firewall, then run the scan again. ${allowScannerHint(url)}`
       : "Make sure the site is reachable, then run the scan again."
   );
 }

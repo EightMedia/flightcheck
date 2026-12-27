@@ -24,7 +24,8 @@ describe("planCheckWaves", () => {
   it("plans waves for the default check set", () => {
     expect(planCheckWaves(DEFAULT_CHECK_IDS)).toEqual([
       ["crawl", "security-headers", "dns", "robots-txt", "agent-ready"],
-      ["sitemap", "public-files", "vulnerable-versions"],
+      ["sitemap", "vulnerable-versions"],
+      ["public-files"],
       ["analyze"],
     ]);
   });

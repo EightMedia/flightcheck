@@ -71,6 +71,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@crawlee/http-client": "^4.0.0",
     "cheerio": "^1.2.0",
     "commander": "^15.1.0",
     "crawlee": "^4.0.0",
