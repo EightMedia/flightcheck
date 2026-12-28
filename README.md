@@ -145,6 +145,8 @@ pnpm test
 pnpm build
 ```
 
+`pnpm install` in this repository overrides `domutils` to a local compatibility shim so the audit can use the patched 4.1 line while Cheerio 1.2.0 is still current. See [docs/domutils-compat.md](docs/domutils-compat.md).
+
 ## License
 
 Flightcheck is licensed under [GNU GPL v3.0](LICENSE). You may use, modify, and

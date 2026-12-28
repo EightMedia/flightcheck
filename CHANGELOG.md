@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.2] — 2026-12-28
+
+### Security
+
+- `domutils` 4.1.2 through a pnpm override with a small compatibility shim, clearing the open `domutils` audit findings under `cheerio` 1.2.0
+
+### Changed
+
+- Patch and minor updates: `crawlee` 4.0.2, `@crawlee/http-client` 4.0.2, `tsx` 4.23.16, `typescript` 7.1.2, `@types/node` 26.6.12, pnpm 12.31.0
+
 ## [1.5.1] — 2026-12-27
 
 ### Fixed

@@ -1,7 +1,12 @@
 allowBuilds:
   esbuild: true
+packages:
+  - packages/*
+
 overrides:
   vite: ">=8.1.6"
+  # cheerio 1.2.0 still wants domutils 3; v4 needs the compat re-exports.
+  domutils: "workspace:domutils-compat@*"
   adm-zip: ">=0.6.1"
   brace-expansion: ">=2.1.6"
   browserslist: ">=4.28.7"
